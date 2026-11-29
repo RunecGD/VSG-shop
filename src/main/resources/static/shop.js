@@ -1,0 +1,140 @@
+'use strict';
+(() => {
+  const $ = selector => document.querySelector(selector);
+  const icons = {
+    user:'<circle cx="12" cy="8" r="3.5"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    bag:'<path d="M4 8h16l1 13H3L4 8Z M8 9V6a4 4 0 0 1 8 0v3"/>',
+    search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>'
+  };
+  document.querySelectorAll('[data-icon]').forEach(icon => {
+    icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[icon.dataset.icon]+'</svg>';
+  });
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  const rub = n => new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0}).format(n);
+  const statuses = {NEW:'Новый',READY:'Готов к выдаче',DONE:'Получен',CANCELLED:'Отменён'};
+  let products = [], user = null, activeCategory = '', toastTimer, checkoutBusy = false;
+  function read(key, fallback) {
+    try {return JSON.parse(localStorage.getItem(key)) ?? fallback;} catch {return fallback;}
+  }
+  function write(key, value) { try {localStorage.setItem(key,JSON.stringify(value));} catch {} }
+  let cart = read('vsg-cart', {});
+  if (typeof cart !== 'object' || Array.isArray(cart)) cart = {};
+  Object.keys(cart).forEach(key => {if(!Number.isSafeInteger(cart[key]) || cart[key]<1) delete cart[key];});
+  async function api(path, method='GET', data) {
+    const options = {method, credentials:'same-origin'};
+    if(method!=='GET') {options.headers={'Content-Type':'application/json','X-VSG-Request':'1'};options.body=JSON.stringify(data??{});}
+    let res;
+    try {res = await fetch('/api/'+path, options);} catch {throw new Error('Не удалось подключиться. Проверьте интернет и повторите попытку.');}
+    const raw = await res.text();
+    let parsed;
+    try {parsed = raw ? JSON.parse(raw) : null;} catch {throw new Error('Сервис временно недоступен. Попробуйте ещё раз.');}
+    if(!res.ok) throw new Error(parsed?.message || 'Не удалось выполнить запрос.');
+    return parsed;
+  }
+  function toast(message) {$('#notice').textContent=message;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#notice').textContent='',2600);}
+  function modal(title,html) {
+    $('#modal-title').textContent=title;$('#modal-body').innerHTML=html;
+    if(!$('#modal').open) $('#modal').showModal();
+    $('#modal').scrollTop=0;
+  }
+  function err(message) {const box=$('#modal-body .error');if(box) box.textContent=message;else toast(message);}
+  const errorBox='<div class="error" role="alert"></div>';
+  const productById = id => products.find(p=>String(p.id)===String(id));
+  function count(){ $('#bagcount').textContent=Object.values(cart).reduce((a,b)=>a+b,0); }
+  function setQuantity(id,n) {
+    if(checkoutBusy) return;
+    const p=productById(id);
+    if(n < 1) delete cart[id];
+    else if(!p || n > p.stock) {toast('Больше нет в наличии');return;}
+    else cart[id]=n;
+    write('vsg-cart',cart);count();
+  }
+  function art(p) {
+    if (p.hasPhoto) return '<div class="visual"><img class="product-photo" loading="lazy" alt="'+esc(p.name)+'" src="/api/products/'+Number(p.id)+'/photo"></div>';
+    const type = p.category==='Картриджи'?'pod':p.category==='Аксессуары'?'case':p.category==='Жидкости'?'bottle':p.category==='Испарители'?'coil':'';
+    const color=/^#[\da-f]{6}$/i.test(p.color)?p.color:'#83928a';
+    return '<div class="visual" aria-hidden="true" style="--metal:'+color+'"><div class="device '+type+'"><div class="tip"></div><div class="shell"><div class="display"></div><b>VSG</b></div></div></div>';
+  }
+  function stock(p){return '<span class="status '+(p.stock?'':'empty')+'">'+(p.stock?'В наличии · '+esc(p.stock)+' шт.':'Нет в наличии')+'</span>';}
+  function renderProducts(){
+    const categories=['',...new Set(products.map(p=>p.category))];
+    if(!categories.includes(activeCategory)) activeCategory='';
+    $('#filters').innerHTML=categories.map(cat=>'<button data-filter="'+esc(cat)+'" aria-pressed="'+(cat===activeCategory)+'">'+esc(cat||'Все товары')+'</button>').join('');
+    const term=$('#search').value.trim().toLocaleLowerCase('ru');
+    const visible=products.filter(p=>(!activeCategory||p.category===activeCategory)&&[p.name,p.category,p.description].join(' ').toLocaleLowerCase('ru').includes(term));
+    $('#catalog-status').textContent=visible.length?'':products.length?'По вашему запросу ничего не найдено.':'Каталог пока пуст.';
+    $('#products').innerHTML=visible.map(p=>'<article class="card"><button style="padding:0" data-product="'+p.id+'" aria-label="Подробнее о '+esc(p.name)+'">'+art(p)+'</button><div class="cardbody"><span class="small">'+esc(p.category)+'</span><h3><button data-product="'+p.id+'">'+esc(p.name)+'</button></h3>'+stock(p)+'<div class="buyrow"><span class="price">'+rub(p.price)+'</span><button class="add" data-add="'+p.id+'" aria-label="Добавить '+esc(p.name)+' в корзину" '+(p.stock?'':'disabled')+'>+</button></div></div></article>').join('');
+  }
+  async function loadProducts(){
+    try { products=await api('products');renderProducts(); }
+    catch(e){$('#catalog-status').innerHTML=esc(e.message)+' <button class="textbtn" id="reload">Повторить</button>';$('#reload').onclick=loadProducts;}
+  }
+  function details(id){
+    const p=productById(id);if(!p)return;
+    modal(p.name,'<div class="panelstack">'+art(p)+'<span class="small">'+esc(p.category)+'</span>'+stock(p)+'<p>'+esc(p.description)+'</p><b class="price">'+rub(p.price)+'</b><button data-add="'+p.id+'" class="primary" '+(p.stock?'':'disabled')+'>В корзину</button></div>');
+  }
+  function updateUser(u){user=u;$('#profile span').textContent=u?'Кабинет':'Войти';}
+  function auth(signup=false, after=account){
+    modal(signup?'Регистрация':'Вход', '<form id="authform">'+(signup?'<label>Имя<input name="name" required maxlength="80" autocomplete="name"></label>':'')+'<label>Электронная почта<input type="email" name="email" required maxlength="200" autocomplete="email"></label><label>Пароль<input name="password" type="password" required '+(signup?'minlength="8" maxlength="72" autocomplete="new-password"':'autocomplete="current-password"')+'></label>'+errorBox+'<button class="primary">'+(signup?'Создать аккаунт':'Войти')+'</button></form><button class="textbtn" id="switchauth">'+(signup?'Уже есть аккаунт? Войти':'Создать аккаунт')+'</button>');
+    $('#switchauth').onclick=()=>auth(!signup,after);
+    $('#authform').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const btn=form.querySelector('button');btn.disabled=true;
+      try{updateUser(await api(signup?'register':'login','POST',Object.fromEntries(new FormData(form))));await after();}
+      catch(ex){err(ex.message);}finally{btn.disabled=false;}
+    };
+  }
+  function account(){
+    if(!user) return auth(false,account);
+    modal('Личный кабинет','<div class="panelstack"><div><b>'+esc(user.name)+'</b><p class="small">'+esc(user.email)+'</p></div><button class="primary" id="myorders">История заказов</button>'+(user.role==='ADMIN'||user.role==='SELLER'?'<button class="outline" id="staffopen">Управление магазином</button>':'')+'<button class="outline" id="signout">Выйти</button>'+errorBox+'</div>');
+    $('#myorders').onclick=historyView;if($('#staffopen'))$('#staffopen').onclick=()=>{$('#modal').close();window.openStaff(user);};
+    $('#signout').onclick=async()=>{try{await api('logout','POST');updateUser(null);$('#modal').close();toast('Вы вышли из аккаунта');}catch(e){err(e.message);}};
+  }
+  async function historyView(){
+    if(!user)return auth(false,historyView);
+    modal('Мои заказы','<p role="status">Загружаем историю…</p>'+errorBox);
+    const content=$('#modal-body').firstChild;
+    try{const orders=await api('orders');if(!content.isConnected)return;
+      modal('Мои заказы',orders.length?orders.map(o=>'<article class="orderrow"><div class="line"><b>Заказ №'+esc(o.id)+'</b><span>'+esc(statuses[o.status]||o.status)+'</span></div><p class="small">'+esc(new Date(o.createdAt).toLocaleString('ru-RU'))+'</p>'+o.items.map(i=>'<div class="line"><span>'+esc(i.name)+' × '+esc(i.quantity)+'</span><span>'+rub(i.price*i.quantity)+'</span></div>').join('')+'<p><b>Итого '+rub(o.total)+'</b></p></article>').join(''):'<p>У вас пока нет заказов.</p><button class="primary" data-browse>Перейти в каталог</button>');
+    }catch(e){if(content.isConnected)err(e.message);}
+  }
+  function basket(){
+    const entries=Object.entries(cart);
+    if(!entries.length){modal('Корзина','<p>Корзина пока пуста.</p><button class="primary" data-browse>Перейти в каталог</button>');return;}
+    let sum=0,valid=true;
+    const lines=entries.map(([id,q])=>{const p=productById(id);sum+=(p?.price||0)*q;
+      if(!p||q>p.stock)valid=false;
+      return '<div class="cartitem"><div class="line"><b>'+esc(p?.name||'Товар недоступен')+'</b><span>'+rub((p?.price||0)*q)+'</span></div><div class="line"><div class="step"><button data-dec="'+esc(id)+'" aria-label="Уменьшить количество">−</button><span>'+q+'</span><button data-inc="'+esc(id)+'" aria-label="Увеличить количество" '+(p&&q<p.stock?'':'disabled')+'>+</button></div><button data-remove="'+esc(id)+'" class="textbtn">Удалить</button></div>'+(p&&q<=p.stock?'':'<p class="error">Доступно сейчас: '+esc(p?.stock||0)+' шт.</p>')+'</div>';}).join('');
+    modal('Корзина','<div class="panelstack">'+lines+'<div class="line"><b>Итого</b><b class="price">'+rub(sum)+'</b></div><button class="primary" id="start-order" '+(valid?'':'disabled')+'>Перейти к оформлению</button></div>');
+    $('#start-order').onclick=()=>user?checkout():auth(false,checkout);
+  }
+  function checkout(){
+    if(!user)return auth(false,checkout);
+    const key='vsg-checkout-'+user.id;
+    const draft=read(key,{});
+    modal('Оформление заказа','<form id="checkout"><p class="small">Продавец получит заказ и сможет связаться с вами по указанному номеру.</p><label>Телефон для связи<input type="tel" name="phone" autocomplete="tel" required minlength="6" maxlength="32" value="'+esc(draft.phone||'')+'"></label><label>Комментарий к заказу<textarea name="comment" maxlength="500" rows="2">'+esc(draft.comment||'')+'</textarea></label><label class="check"><input type="checkbox" required>Мне исполнилось 18 лет</label>'+errorBox+'<button class="primary">Оформить заказ · '+rub(Object.entries(cart).reduce((s,[id,q])=>s+(productById(id)?.price||0)*q,0))+'</button></form>');
+    $('#checkout').onsubmit=async e=>{
+      e.preventDefault();if(checkoutBusy)return;
+      const form=e.currentTarget, btn=form.querySelector('button'), fields=Object.fromEntries(new FormData(form));
+      const items=Object.entries(cart).map(([id,quantity])=>({productId:Number(id),quantity}));
+      const signature=JSON.stringify([items,fields.phone,fields.comment]);
+      const stored=read(key,{}),requestId=stored.signature===signature?stored.requestId:crypto.randomUUID();
+      write(key,{...fields,signature,requestId});checkoutBusy=true;btn.disabled=true;$('#close').disabled=true;
+      try{const order=await api('orders','POST',{items,...fields,requestId});
+        cart={};write('vsg-cart',cart);write(key,{});count();
+        modal('Заказ оформлен','<div class="panelstack"><p>Ваш заказ №'+esc(order.id)+' передан в магазин. За его статусом можно следить в личном кабинете.</p><button class="primary" id="done-orders">Мои заказы</button></div>');$('#done-orders').onclick=historyView;await loadProducts();
+      }catch(ex){err(ex.message);await loadProducts();}finally{checkoutBusy=false;btn.disabled=false;$('#close').disabled=false;}
+    };
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.hasAttribute('data-filter')){activeCategory=b.dataset.filter;renderProducts();}
+    if(b.dataset.product)details(b.dataset.product);
+    if(b.dataset.add){const id=b.dataset.add,n=cart[id]||0;setQuantity(id,n+1);if(cart[id]>n){if($('#modal').open)basket();else toast('Товар добавлен в корзину');}}
+    if(b.dataset.dec||b.dataset.inc||b.dataset.remove){const id=b.dataset.dec||b.dataset.inc||b.dataset.remove;setQuantity(id,b.dataset.remove?0:cart[id]+(b.dataset.inc?1:-1));basket();}
+    if(b.hasAttribute('data-browse')){$('#modal').close();$('#catalog').scrollIntoView();}
+  });
+  $('#close').onclick=()=>$('#modal').close();
+  $('#modal').addEventListener('cancel',e=>{if(checkoutBusy)e.preventDefault();});
+  $('#search').oninput=renderProducts;$('#history').onclick=historyView;$('#profile').onclick=account;$('#bag').onclick=basket;
+  window.addEventListener('vsg:staff-close',loadProducts);
+  count();$('#catalog-status').textContent='Загружаем каталог…';loadProducts();api('me').then(updateUser).catch(e=>toast(e.message));
+})();

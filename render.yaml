@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: vsg-shop
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: RENDER_DATABASE_URL
+        fromDatabase:
+          name: vsg-db
+          property: connectionString
+      - key: DB_USER
+        fromDatabase:
+          name: vsg-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: vsg-db
+          property: password
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+databases:
+  - name: vsg-db
+    databaseName: vsg
+    user: vsg
+    region: frankfurt
+    plan: free
+    ipAllowList: []
