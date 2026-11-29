@@ -60,8 +60,6 @@
   const styles = `
     :host {color-scheme:dark;font:16px/1.45 system-ui,sans-serif;color:#f4f3ed}
     *,*::before,*::after{box-sizing:border-box}
-    dialog{background:#151818;color:#f4f3ed;border:1px solid #494b48;border-radius:18px;width:min(930px,96vw);padding:0;max-height:92dvh;overflow:auto}
-    dialog::backdrop{background:#060807da}
     header,nav,main{padding:18px clamp(16px,4vw,34px)}
     header{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid #353938}
     h1,h2,h3,p{margin:0}h1{font-size:clamp(22px,4vw,32px)}h2{font-size:22px}h3{font-size:17px}
@@ -78,33 +76,26 @@
     input,select,textarea{border:1px solid #555d58;border-radius:6px;background:#151918;color:inherit;padding:9px;width:100%}
     select{background:#151918}textarea{min-height:45px}small,.muted{color:#c0c5be}ul{padding-left:22px}
     .notice{margin:12px clamp(16px,4vw,34px) 0;color:#ffc6b9}.notice:empty{display:none}
-    @media(max-width:560px){dialog{width:100%;max-width:100%;max-height:100dvh;border-radius:0}nav{gap:5px}nav button{padding:7px;font-size:14px}}
+    @media(max-width:560px){nav{gap:5px}nav button{padding:7px;font-size:14px}}
   `;
   let active = false;
   window.openStaff = async (knownUser) => {
     if (active) return;
     active = true;
     const host = el("div");
-    const previousFocus = document.activeElement;
-    document.body.append(host);
+    
+    document.querySelector("#page-body").append(host);
     const shadow = host.attachShadow({mode:"open"});
     const css = el("style", styles);
-    const dialog = el("dialog");
+    const panel = el("section");
     const header = el("header"), nav = el("nav"), main = el("main"), alert = el("p", "", "notice");
     alert.setAttribute("role","status");
     const title = el("h1","Рабочий кабинет");
     title.id = "staff-heading";
-    dialog.setAttribute("aria-labelledby", title.id);
-    header.append(title,button("Закрыть",() => dialog.close()));
-    dialog.append(header,nav,alert,main);
-    shadow.append(css,dialog);
-    dialog.addEventListener("close",() => {
-      active = false;
-      host.remove();
-      previousFocus?.focus();
-      window.dispatchEvent(new Event("vsg:staff-close"));
-    },{once:true});
-    dialog.showModal();
+    panel.setAttribute("aria-labelledby", title.id);
+    header.append(title);
+    panel.append(header,nav,alert,main);
+    shadow.append(css,panel);
     let current = "orders", request = 0, orderFilter = "ALL", userQuery = "";
     const pages = {orders:"Заказы",products:"Каталог",users:"Пользователи"};
     function notify(msg) {alert.textContent = msg}
@@ -144,7 +135,11 @@
           const actions = el("div",null,"actions");
           (transitions[o.status] || []).forEach(([status,label]) => {
             const btn = button(label,async () => {
-              if (status === "CANCELLED" && !window.confirm("Отменить заказ №"+o.id+" и вернуть товары на склад?")) return;
+              if (status === "CANCELLED" && !btn.dataset.confirmed) {
+                btn.dataset.confirmed="1";
+                btn.textContent="Подтвердить отмену заказа №"+o.id;
+                return;
+              }
               actions.querySelectorAll("button").forEach(b=>b.disabled=true);
               try {await api("staff/orders/"+o.id,"PATCH",{status}); await load(); notify("Статус заказа обновлён.")}
               catch(err) {notify(err.message); actions.querySelectorAll("button").forEach(b=>b.disabled=false)}

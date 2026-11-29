@@ -3,3 +3,11 @@
 @media(max-width:700px){.grid{grid-template-columns:repeat(2,1fr);gap:10px}header nav{display:none}.wrap{width:93%}.bar{min-height:62px}.brand{font-size:35px}.hero{margin:18px 0 34px;min-height:310px;grid-template-columns:56% 44%}.hero-copy{padding:26px 16px}.hero h1{font-size:48px}.hero p{font-size:14px}.hero-art .device{width:25%;height:66%}.d1{left:17%;top:25%}.art-caption{font-size:8px;right:6px}.sectionhead{align-items:stretch;flex-direction:column;gap:0}.search{justify-content:start}.search input{width:100%}.visual{height:145px}.cardbody{padding:12px}.card h3,.price{font-size:18px}.outline,.bag{padding:9px}.status,.small{font-size:13px}footer{margin-top:36px}}@media(max-width:380px){.actions #profile span{display:none}.hero h1{font-size:40px}.hero .primary{font-size:14px;padding:9px}.visual{height:115px}.filters button{padding:8px 10px}}
 .visual .bottle{width:24%;left:39%;height:66%;top:19%;transform:rotate(-10deg)}.bottle .tip{inset:0 19% 60%;border-radius:17% 17% 4% 4%;background:repeating-linear-gradient(90deg,#1b1e1c 0 2px,#454843 3px 4px)}.bottle .shell{inset:28% 0 0;border-radius:29% 29% 12% 12% / 19% 19% 8% 8%;background:linear-gradient(90deg,#462b17,#b58747 24%,#846133 68%,#3c2d1a)}.bottle .display{inset:25% 1% 14%;width:auto;height:auto;border-radius:1px;background:var(--metal);border:0}.bottle .shell b{bottom:31%;left:24%}.visual .coil{height:44%;width:20%;left:40%;top:29%;transform:rotate(13deg)}.coil .tip{inset:0 17% 56%;border-radius:15% 15% 0 0;background:repeating-linear-gradient(0deg,#777c7d 0 2px,#c1c6c2 3px 4px,#575b57 5px)}.coil .shell{inset:32% 0 0;border-radius:15%;background:linear-gradient(90deg,#656b68,#c3c8c5 20%,#939a96 60%,#555c58 82%,#b8bfba)}.coil .shell b,.coil .display:after,.bottle .display:after{display:none}.coil .display{inset:70% 0 15%;width:auto;height:auto;background:#242925;border:0;border-radius:2px}
 .visual .product-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;z-index:1}
+
+[hidden]{display:none!important}
+#subpage{min-height:65vh;padding-block:clamp(24px,5vw,64px)}
+#page-title{font-size:clamp(2rem,5vw,3.6rem);margin:24px 0;line-height:1.1}
+#page-body{max-width:700px}
+#page-body:has(>div:only-child:not([class])){max-width:100%}
+#page-body form,#page-body .panelstack{max-width:640px}
+#page-body .visual{max-width:550px}

@@ -32,12 +32,17 @@
     return parsed;
   }
   function toast(message) {$('#notice').textContent=message;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#notice').textContent='',2600);}
-  function modal(title,html) {
-    $('#modal-title').textContent=title;$('#modal-body').innerHTML=html;
-    if(!$('#modal').open) $('#modal').showModal();
-    $('#modal').scrollTop=0;
+  const params = new URLSearchParams(location.search);
+  const page = params.get('page');
+  function go(name, extra = {}) {
+    location.assign('/?' + new URLSearchParams({page:name,...extra}));
   }
-  function err(message) {const box=$('#modal-body .error');if(box) box.textContent=message;else toast(message);}
+  function show(title,html) {
+    document.title = title+' · VSG';
+    $('#page-title').textContent=title;
+    $('#page-body').innerHTML=html;
+  }
+  function err(message) {const box=$('#page-body .error');if(box) box.textContent=message;else toast(message);}
   const errorBox='<div class="error" role="alert"></div>';
   const productById = id => products.find(p=>String(p.id)===String(id));
   function count(){ $('#bagcount').textContent=Object.values(cart).reduce((a,b)=>a+b,0); }
@@ -70,71 +75,103 @@
     catch(e){$('#catalog-status').innerHTML=esc(e.message)+' <button class="textbtn" id="reload">Повторить</button>';$('#reload').onclick=loadProducts;}
   }
   function details(id){
-    const p=productById(id);if(!p)return;
-    modal(p.name,'<div class="panelstack">'+art(p)+'<span class="small">'+esc(p.category)+'</span>'+stock(p)+'<p>'+esc(p.description)+'</p><b class="price">'+rub(p.price)+'</b><button data-add="'+p.id+'" class="primary" '+(p.stock?'':'disabled')+'>В корзину</button></div>');
+    const p=productById(id);if(!p)return show('Товар не найден','<a href="/#catalog">Вернуться в каталог</a>');
+    show(p.name,'<div class="panelstack">'+art(p)+'<span class="small">'+esc(p.category)+'</span>'+stock(p)+'<p>'+esc(p.description)+'</p><b class="price">'+rub(p.price)+'</b><button data-add="'+p.id+'" class="primary" '+(p.stock?'':'disabled')+'>В корзину</button></div>');
   }
   function updateUser(u){user=u;$('#profile span').textContent=u?'Кабинет':'Войти';}
-  function auth(signup=false, after=account){
-    modal(signup?'Регистрация':'Вход', '<form id="authform">'+(signup?'<label>Имя<input name="name" required maxlength="80" autocomplete="name"></label>':'')+'<label>Электронная почта<input type="email" name="email" required maxlength="200" autocomplete="email"></label><label>Пароль<input name="password" type="password" required '+(signup?'minlength="8" maxlength="72" autocomplete="new-password"':'autocomplete="current-password"')+'></label>'+errorBox+'<button class="primary">'+(signup?'Создать аккаунт':'Войти')+'</button></form><button class="textbtn" id="switchauth">'+(signup?'Уже есть аккаунт? Войти':'Создать аккаунт')+'</button>');
-    $('#switchauth').onclick=()=>auth(!signup,after);
+  function auth(signup=false){
+    show(signup?'Регистрация':'Вход', '<form id="authform">'+(signup?'<label>Имя<input name="name" required maxlength="80" autocomplete="name"></label>':'')+'<label>Электронная почта<input type="email" name="email" required maxlength="200" autocomplete="email"></label><label>Пароль<input name="password" type="password" required '+(signup?'minlength="8" maxlength="72" autocomplete="new-password"':'autocomplete="current-password"')+'></label>'+errorBox+'<button class="primary">'+(signup?'Создать аккаунт':'Войти')+'</button></form><button class="textbtn" id="switchauth">'+(signup?'Уже есть аккаунт? Войти':'Создать аккаунт')+'</button>');
+    $('#switchauth').onclick=()=>go(signup?'login':'register',{next:params.get('next')||'account'});
     $('#authform').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const btn=form.querySelector('button');btn.disabled=true;
-      try{updateUser(await api(signup?'register':'login','POST',Object.fromEntries(new FormData(form))));await after();}
+      try{updateUser(await api(signup?'register':'login','POST',Object.fromEntries(new FormData(form))));location.replace('/?page='+nextPage());}
       catch(ex){err(ex.message);}finally{btn.disabled=false;}
     };
   }
   function account(){
-    if(!user) return auth(false,account);
-    modal('Личный кабинет','<div class="panelstack"><div><b>'+esc(user.name)+'</b><p class="small">'+esc(user.email)+'</p></div><button class="primary" id="myorders">История заказов</button>'+(user.role==='ADMIN'||user.role==='SELLER'?'<button class="outline" id="staffopen">Управление магазином</button>':'')+'<button class="outline" id="signout">Выйти</button>'+errorBox+'</div>');
-    $('#myorders').onclick=historyView;if($('#staffopen'))$('#staffopen').onclick=()=>{$('#modal').close();window.openStaff(user);};
-    $('#signout').onclick=async()=>{try{await api('logout','POST');updateUser(null);$('#modal').close();toast('Вы вышли из аккаунта');}catch(e){err(e.message);}};
+    if(!user) return go('login',{next:'account'});
+    show('Личный кабинет','<div class="panelstack"><div><b>'+esc(user.name)+'</b><p class="small">'+esc(user.email)+'</p></div><button class="primary" id="myorders">История заказов</button>'+(user.role==='ADMIN'||user.role==='SELLER'?'<button class="outline" id="staffopen">Управление магазином</button>':'')+'<button class="outline" id="signout">Выйти</button>'+errorBox+'</div>');
+    $('#myorders').onclick=()=>go('orders');if($('#staffopen'))$('#staffopen').onclick=()=>go('staff');
+    $('#signout').onclick=async()=>{try{await api('logout','POST');updateUser(null);location.replace('/');}catch(e){err(e.message);}};
   }
   async function historyView(){
-    if(!user)return auth(false,historyView);
-    modal('Мои заказы','<p role="status">Загружаем историю…</p>'+errorBox);
-    const content=$('#modal-body').firstChild;
+    if(!user)return go('login',{next:'orders'});
+    show('Мои заказы','<p role="status">Загружаем историю…</p>'+errorBox);
+    const content=$('#page-body').firstChild;
     try{const orders=await api('orders');if(!content.isConnected)return;
-      modal('Мои заказы',orders.length?orders.map(o=>'<article class="orderrow"><div class="line"><b>Заказ №'+esc(o.id)+'</b><span>'+esc(statuses[o.status]||o.status)+'</span></div><p class="small">'+esc(new Date(o.createdAt).toLocaleString('ru-RU'))+'</p>'+o.items.map(i=>'<div class="line"><span>'+esc(i.name)+' × '+esc(i.quantity)+'</span><span>'+rub(i.price*i.quantity)+'</span></div>').join('')+'<p><b>Итого '+rub(o.total)+'</b></p></article>').join(''):'<p>У вас пока нет заказов.</p><button class="primary" data-browse>Перейти в каталог</button>');
+      show('Мои заказы',orders.length?orders.map(o=>'<article class="orderrow"><div class="line"><b>Заказ №'+esc(o.id)+'</b><span>'+esc(statuses[o.status]||o.status)+'</span></div><p class="small">'+esc(new Date(o.createdAt).toLocaleString('ru-RU'))+'</p>'+o.items.map(i=>'<div class="line"><span>'+esc(i.name)+' × '+esc(i.quantity)+'</span><span>'+rub(i.price*i.quantity)+'</span></div>').join('')+'<p><b>Итого '+rub(o.total)+'</b></p></article>').join(''):'<p>У вас пока нет заказов.</p><button class="primary" data-browse>Перейти в каталог</button>');
     }catch(e){if(content.isConnected)err(e.message);}
   }
   function basket(){
     const entries=Object.entries(cart);
-    if(!entries.length){modal('Корзина','<p>Корзина пока пуста.</p><button class="primary" data-browse>Перейти в каталог</button>');return;}
+    if(!entries.length){show('Корзина','<p>Корзина пока пуста.</p><button class="primary" data-browse>Перейти в каталог</button>');return;}
     let sum=0,valid=true;
     const lines=entries.map(([id,q])=>{const p=productById(id);sum+=(p?.price||0)*q;
       if(!p||q>p.stock)valid=false;
       return '<div class="cartitem"><div class="line"><b>'+esc(p?.name||'Товар недоступен')+'</b><span>'+rub((p?.price||0)*q)+'</span></div><div class="line"><div class="step"><button data-dec="'+esc(id)+'" aria-label="Уменьшить количество">−</button><span>'+q+'</span><button data-inc="'+esc(id)+'" aria-label="Увеличить количество" '+(p&&q<p.stock?'':'disabled')+'>+</button></div><button data-remove="'+esc(id)+'" class="textbtn">Удалить</button></div>'+(p&&q<=p.stock?'':'<p class="error">Доступно сейчас: '+esc(p?.stock||0)+' шт.</p>')+'</div>';}).join('');
-    modal('Корзина','<div class="panelstack">'+lines+'<div class="line"><b>Итого</b><b class="price">'+rub(sum)+'</b></div><button class="primary" id="start-order" '+(valid?'':'disabled')+'>Перейти к оформлению</button></div>');
-    $('#start-order').onclick=()=>user?checkout():auth(false,checkout);
+    show('Корзина','<div class="panelstack">'+lines+'<div class="line"><b>Итого</b><b class="price">'+rub(sum)+'</b></div><button class="primary" id="start-order" '+(valid?'':'disabled')+'>Перейти к оформлению</button></div>');
+    $('#start-order').onclick=()=>go('checkout');
   }
   function checkout(){
-    if(!user)return auth(false,checkout);
+    if(!user)return go('login',{next:'checkout'});
     const key='vsg-checkout-'+user.id;
     const draft=read(key,{});
-    modal('Оформление заказа','<form id="checkout"><p class="small">Продавец получит заказ и сможет связаться с вами по указанному номеру.</p><label>Телефон для связи<input type="tel" name="phone" autocomplete="tel" required minlength="6" maxlength="32" value="'+esc(draft.phone||'')+'"></label><label>Комментарий к заказу<textarea name="comment" maxlength="500" rows="2">'+esc(draft.comment||'')+'</textarea></label><label class="check"><input type="checkbox" required>Мне исполнилось 18 лет</label>'+errorBox+'<button class="primary">Оформить заказ · '+rub(Object.entries(cart).reduce((s,[id,q])=>s+(productById(id)?.price||0)*q,0))+'</button></form>');
+    show('Оформление заказа','<form id="checkout"><p class="small">Продавец получит заказ и сможет связаться с вами по указанному номеру.</p><label>Телефон для связи<input type="tel" name="phone" autocomplete="tel" required minlength="6" maxlength="32" value="'+esc(draft.phone||'')+'"></label><label>Комментарий к заказу<textarea name="comment" maxlength="500" rows="2">'+esc(draft.comment||'')+'</textarea></label><label class="check"><input type="checkbox" required>Мне исполнилось 18 лет</label>'+errorBox+'<button class="primary">Оформить заказ · '+rub(Object.entries(cart).reduce((s,[id,q])=>s+(productById(id)?.price||0)*q,0))+'</button></form>');
     $('#checkout').onsubmit=async e=>{
       e.preventDefault();if(checkoutBusy)return;
       const form=e.currentTarget, btn=form.querySelector('button'), fields=Object.fromEntries(new FormData(form));
       const items=Object.entries(cart).map(([id,quantity])=>({productId:Number(id),quantity}));
       const signature=JSON.stringify([items,fields.phone,fields.comment]);
       const stored=read(key,{}),requestId=stored.signature===signature?stored.requestId:crypto.randomUUID();
-      write(key,{...fields,signature,requestId});checkoutBusy=true;btn.disabled=true;$('#close').disabled=true;
+      write(key,{...fields,signature,requestId});checkoutBusy=true;btn.disabled=true;
       try{const order=await api('orders','POST',{items,...fields,requestId});
         cart={};write('vsg-cart',cart);write(key,{});count();
-        modal('Заказ оформлен','<div class="panelstack"><p>Ваш заказ №'+esc(order.id)+' передан в магазин. За его статусом можно следить в личном кабинете.</p><button class="primary" id="done-orders">Мои заказы</button></div>');$('#done-orders').onclick=historyView;await loadProducts();
-      }catch(ex){err(ex.message);await loadProducts();}finally{checkoutBusy=false;btn.disabled=false;$('#close').disabled=false;}
+        location.replace('/?page=orders&created='+encodeURIComponent(order.id));
+      }catch(ex){err(ex.message);await loadProducts();}finally{checkoutBusy=false;btn.disabled=false;}
     };
   }
   document.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
     if(b.hasAttribute('data-filter')){activeCategory=b.dataset.filter;renderProducts();}
-    if(b.dataset.product)details(b.dataset.product);
-    if(b.dataset.add){const id=b.dataset.add,n=cart[id]||0;setQuantity(id,n+1);if(cart[id]>n){if($('#modal').open)basket();else toast('Товар добавлен в корзину');}}
+    if(b.dataset.product)go('product',{id:b.dataset.product});
+    if(b.dataset.add){const id=b.dataset.add,n=cart[id]||0;setQuantity(id,n+1);if(cart[id]>n){if(page==='product')go('cart');else toast('Товар добавлен в корзину');}}
     if(b.dataset.dec||b.dataset.inc||b.dataset.remove){const id=b.dataset.dec||b.dataset.inc||b.dataset.remove;setQuantity(id,b.dataset.remove?0:cart[id]+(b.dataset.inc?1:-1));basket();}
-    if(b.hasAttribute('data-browse')){$('#modal').close();$('#catalog').scrollIntoView();}
+    if(b.hasAttribute('data-browse')){location.assign('/#catalog');}
   });
-  $('#close').onclick=()=>$('#modal').close();
-  $('#modal').addEventListener('cancel',e=>{if(checkoutBusy)e.preventDefault();});
-  $('#search').oninput=renderProducts;$('#history').onclick=historyView;$('#profile').onclick=account;$('#bag').onclick=basket;
-  window.addEventListener('vsg:staff-close',loadProducts);
-  count();$('#catalog-status').textContent='Загружаем каталог…';loadProducts();api('me').then(updateUser).catch(e=>toast(e.message));
+  function nextPage() {
+    const next=params.get('next');
+    return ['orders','checkout','staff','account'].includes(next)?next:'account';
+  }
+  $('#search').oninput=renderProducts;
+  $('#history').onclick=()=>go('orders');
+  $('#profile').onclick=()=>go(user?'account':'login');
+  $('#bag').onclick=()=>go('cart');
+  count();
+  async function start() {
+    $('#storefront').hidden=Boolean(page);
+    $('#subpage').hidden=!page;
+    if(page) show('Загрузка…','');
+    try {
+      updateUser(await api('me'));
+      if(!page) return loadProducts();
+      if(['product','cart','checkout'].includes(page)) products=await api('products');
+      switch(page) {
+        case 'product': return details(params.get('id'));
+        case 'cart': return basket();
+        case 'checkout': return Object.keys(cart).length?checkout():location.replace('/?page=cart');
+        case 'orders': await historyView(); if(user && params.get('created')) toast('Заказ №'+params.get('created')+' оформлен');return;
+        case 'account': return account();
+        case 'login': case 'register': return user?location.replace('/?page='+nextPage()):auth(page==='register');
+        case 'staff':
+          if(!user) return go('login',{next:'staff'});
+          show('Управление магазином','');
+          return window.openStaff(user);
+        default: show('Страница не найдена','<a href="/">На главную</a>');
+      }
+    } catch(e) {
+      if(page) show('Не удалось загрузить страницу','<p>'+esc(e.message)+'</p><a href="">Повторить</a>');
+      else {toast(e.message);await loadProducts();}
+    }
+  }
+  window.addEventListener('pageshow', event => {if(event.persisted) location.reload();});
+  start();
 })();
