@@ -10,9 +10,9 @@
     icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[icon.dataset.icon]+'</svg>';
   });
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  const rub = n => new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0}).format(n);
+  const money = n => new Intl.NumberFormat('ru-BY',{style:'currency',currency:'BYN',maximumFractionDigits:2,minimumFractionDigits:0}).format(n);
   const statuses = {NEW:'Новый',READY:'Готов к выдаче',DONE:'Получен',CANCELLED:'Отменён'};
-  let products = [], user = null, activeCategory = '', toastTimer, checkoutBusy = false;
+  let products = [], user = null, activeCategory = '', activeBrand = '', toastTimer, checkoutBusy = false;
   function read(key, fallback) {
     try {return JSON.parse(localStorage.getItem(key)) ?? fallback;} catch {return fallback;}
   }
@@ -56,19 +56,34 @@
   }
   function art(p) {
     if (p.hasPhoto) return '<div class="visual"><img class="product-photo" loading="lazy" alt="'+esc(p.name)+'" src="/api/products/'+Number(p.id)+'/photo"></div>';
+    const remotePhoto = typeof p.imageUrl === 'string' && p.imageUrl.startsWith('https://')
+      ? '<img class="product-photo" loading="lazy" referrerpolicy="no-referrer" alt="'+esc(p.name)+'" src="'+esc(p.imageUrl)+'">'
+      : '';
     const type = p.category==='Картриджи'?'pod':p.category==='Аксессуары'?'case':p.category==='Жидкости'?'bottle':p.category==='Испарители'?'coil':'';
     const color=/^#[\da-f]{6}$/i.test(p.color)?p.color:'#83928a';
-    return '<div class="visual" aria-hidden="true" style="--metal:'+color+'"><div class="device '+type+'"><div class="tip"></div><div class="shell"><div class="display"></div><b>VSG</b></div></div></div>';
+    return '<div class="visual" aria-hidden="true" style="--metal:'+color+'"><div class="device '+type+'"><div class="tip"></div><div class="shell"><div class="display"></div><b>VSG</b></div></div>'+remotePhoto+'</div>';
   }
   function stock(p){return '<span class="status '+(p.stock?'':'empty')+'">'+(p.stock?'В наличии · '+esc(p.stock)+' шт.':'Нет в наличии')+'</span>';}
+  function attributes(p) {
+    const variantLabel = ['Жидкости','Одноразки'].includes(p.category) ? 'Вкус' : p.category === 'Под-системы' ? 'Цвет' : 'Вариант';
+    return [[p.brand,'Бренд'],[p.flavor,variantLabel],[Number(p.strength)>0 ? Number(p.strength) : '', 'Крепость']]
+      .filter(([value])=>value).map(([value,label])=>'<div class="small">'+label+' · '+esc(value)+'</div>').join('');
+  }
   function renderProducts(){
     const categories=['',...new Set(products.map(p=>p.category))];
     if(!categories.includes(activeCategory)) activeCategory='';
     $('#filters').innerHTML=categories.map(cat=>'<button data-filter="'+esc(cat)+'" aria-pressed="'+(cat===activeCategory)+'">'+esc(cat||'Все товары')+'</button>').join('');
     const term=$('#search').value.trim().toLocaleLowerCase('ru');
-    const visible=products.filter(p=>(!activeCategory||p.category===activeCategory)&&[p.name,p.category,p.description].join(' ').toLocaleLowerCase('ru').includes(term));
+    const categoryProducts=products.filter(p=>!activeCategory||p.category===activeCategory);
+    const brands=[...new Set(categoryProducts.map(p=>p.brand).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+    if(!brands.includes(activeBrand)) activeBrand='';
+    const select=$('#brand-select');
+    select.innerHTML='<option value="">Все бренды</option>'+brands.map(brand=>'<option value="'+esc(brand)+'">'+esc(brand)+'</option>').join('');
+    select.value=activeBrand;
+    $('#brand-filter').hidden=!brands.length;
+    const visible=categoryProducts.filter(p=>(!activeBrand||p.brand===activeBrand)&&[p.name,p.category,p.brand,p.flavor,p.description].join(' ').toLocaleLowerCase('ru').includes(term));
     $('#catalog-status').textContent=visible.length?'':products.length?'По вашему запросу ничего не найдено.':'Каталог пока пуст.';
-    $('#products').innerHTML=visible.map(p=>'<article class="card"><button style="padding:0" data-product="'+p.id+'" aria-label="Подробнее о '+esc(p.name)+'">'+art(p)+'</button><div class="cardbody"><span class="small">'+esc(p.category)+'</span><h3><button data-product="'+p.id+'">'+esc(p.name)+'</button></h3>'+stock(p)+'<div class="buyrow"><span class="price">'+rub(p.price)+'</span><button class="add" data-add="'+p.id+'" aria-label="Добавить '+esc(p.name)+' в корзину" '+(p.stock?'':'disabled')+'>+</button></div></div></article>').join('');
+    $('#products').innerHTML=visible.map(p=>'<article class="card"><button style="padding:0" data-product="'+p.id+'" aria-label="Подробнее о '+esc(p.name)+'">'+art(p)+'</button><div class="cardbody"><span class="small">'+esc(p.category)+'</span><h3><button data-product="'+p.id+'">'+esc(p.name)+'</button></h3>'+attributes(p)+stock(p)+'<div class="buyrow"><span class="price">'+money(p.price)+'</span><button class="add" data-add="'+p.id+'" aria-label="Добавить '+esc(p.name)+' в корзину" '+(p.stock?'':'disabled')+'>+</button></div></div></article>').join('');
   }
   async function loadProducts(){
     try { products=await api('products');renderProducts(); }
@@ -76,7 +91,7 @@
   }
   function details(id){
     const p=productById(id);if(!p)return show('Товар не найден','<a href="/#catalog">Вернуться в каталог</a>');
-    show(p.name,'<div class="panelstack">'+art(p)+'<span class="small">'+esc(p.category)+'</span>'+stock(p)+'<p>'+esc(p.description)+'</p><b class="price">'+rub(p.price)+'</b><button data-add="'+p.id+'" class="primary" '+(p.stock?'':'disabled')+'>В корзину</button></div>');
+    show(p.name,'<div class="panelstack">'+art(p)+'<span class="small">'+esc(p.category)+'</span>'+attributes(p)+stock(p)+'<p>'+esc(p.description)+'</p><b class="price">'+money(p.price)+'</b><button data-add="'+p.id+'" class="primary" '+(p.stock?'':'disabled')+'>В корзину</button></div>');
   }
   function updateUser(u){user=u;$('#profile span').textContent=u?'Кабинет':'Войти';}
   function auth(signup=false){
@@ -98,7 +113,7 @@
     show('Мои заказы','<p role="status">Загружаем историю…</p>'+errorBox);
     const content=$('#page-body').firstChild;
     try{const orders=await api('orders');if(!content.isConnected)return;
-      show('Мои заказы',orders.length?orders.map(o=>'<article class="orderrow"><div class="line"><b>Заказ №'+esc(o.id)+'</b><span>'+esc(statuses[o.status]||o.status)+'</span></div><p class="small">'+esc(new Date(o.createdAt).toLocaleString('ru-RU'))+'</p>'+o.items.map(i=>'<div class="line"><span>'+esc(i.name)+' × '+esc(i.quantity)+'</span><span>'+rub(i.price*i.quantity)+'</span></div>').join('')+'<p><b>Итого '+rub(o.total)+'</b></p></article>').join(''):'<p>У вас пока нет заказов.</p><button class="primary" data-browse>Перейти в каталог</button>');
+      show('Мои заказы',orders.length?orders.map(o=>'<article class="orderrow"><div class="line"><b>Заказ №'+esc(o.id)+'</b><span>'+esc(statuses[o.status]||o.status)+'</span></div><p class="small">'+esc(new Date(o.createdAt).toLocaleString('ru-RU'))+'</p>'+o.items.map(i=>'<div class="line"><span>'+esc(i.name)+' × '+esc(i.quantity)+'</span><span>'+money(i.price*i.quantity)+'</span></div>').join('')+'<p><b>Итого '+money(o.total)+'</b></p></article>').join(''):'<p>У вас пока нет заказов.</p><button class="primary" data-browse>Перейти в каталог</button>');
     }catch(e){if(content.isConnected)err(e.message);}
   }
   function basket(){
@@ -107,15 +122,15 @@
     let sum=0,valid=true;
     const lines=entries.map(([id,q])=>{const p=productById(id);sum+=(p?.price||0)*q;
       if(!p||q>p.stock)valid=false;
-      return '<div class="cartitem"><div class="line"><b>'+esc(p?.name||'Товар недоступен')+'</b><span>'+rub((p?.price||0)*q)+'</span></div><div class="line"><div class="step"><button data-dec="'+esc(id)+'" aria-label="Уменьшить количество">−</button><span>'+q+'</span><button data-inc="'+esc(id)+'" aria-label="Увеличить количество" '+(p&&q<p.stock?'':'disabled')+'>+</button></div><button data-remove="'+esc(id)+'" class="textbtn">Удалить</button></div>'+(p&&q<=p.stock?'':'<p class="error">Доступно сейчас: '+esc(p?.stock||0)+' шт.</p>')+'</div>';}).join('');
-    show('Корзина','<div class="panelstack">'+lines+'<div class="line"><b>Итого</b><b class="price">'+rub(sum)+'</b></div><button class="primary" id="start-order" '+(valid?'':'disabled')+'>Перейти к оформлению</button></div>');
+      return '<div class="cartitem"><div class="line"><b>'+esc(p?.name||'Товар недоступен')+'</b><span>'+money((p?.price||0)*q)+'</span></div><div class="line"><div class="step"><button data-dec="'+esc(id)+'" aria-label="Уменьшить количество">−</button><span>'+q+'</span><button data-inc="'+esc(id)+'" aria-label="Увеличить количество" '+(p&&q<p.stock?'':'disabled')+'>+</button></div><button data-remove="'+esc(id)+'" class="textbtn">Удалить</button></div>'+(p&&q<=p.stock?'':'<p class="error">Доступно сейчас: '+esc(p?.stock||0)+' шт.</p>')+'</div>';}).join('');
+    show('Корзина','<div class="panelstack">'+lines+'<div class="line"><b>Итого</b><b class="price">'+money(sum)+'</b></div><button class="primary" id="start-order" '+(valid?'':'disabled')+'>Перейти к оформлению</button></div>');
     $('#start-order').onclick=()=>go('checkout');
   }
   function checkout(){
     if(!user)return go('login',{next:'checkout'});
     const key='vsg-checkout-'+user.id;
     const draft=read(key,{});
-    show('Оформление заказа','<form id="checkout"><p class="small">Продавец получит заказ и сможет связаться с вами по указанному номеру.</p><label>Телефон для связи<input type="tel" name="phone" autocomplete="tel" required minlength="6" maxlength="32" value="'+esc(draft.phone||'')+'"></label><label>Комментарий к заказу<textarea name="comment" maxlength="500" rows="2">'+esc(draft.comment||'')+'</textarea></label><label class="check"><input type="checkbox" required>Мне исполнилось 18 лет</label>'+errorBox+'<button class="primary">Оформить заказ · '+rub(Object.entries(cart).reduce((s,[id,q])=>s+(productById(id)?.price||0)*q,0))+'</button></form>');
+    show('Оформление заказа','<form id="checkout"><p class="small">Продавец получит заказ и сможет связаться с вами по указанному номеру.</p><label>Телефон для связи<input type="tel" name="phone" autocomplete="tel" required minlength="6" maxlength="32" value="'+esc(draft.phone||'')+'"></label><label>Комментарий к заказу<textarea name="comment" maxlength="500" rows="2">'+esc(draft.comment||'')+'</textarea></label><label class="check"><input type="checkbox" required>Мне исполнилось 18 лет</label>'+errorBox+'<button class="primary">Оформить заказ · '+money(Object.entries(cart).reduce((s,[id,q])=>s+(productById(id)?.price||0)*q,0))+'</button></form>');
     $('#checkout').onsubmit=async e=>{
       e.preventDefault();if(checkoutBusy)return;
       const form=e.currentTarget, btn=form.querySelector('button'), fields=Object.fromEntries(new FormData(form));
@@ -129,6 +144,9 @@
       }catch(ex){err(ex.message);await loadProducts();}finally{checkoutBusy=false;btn.disabled=false;}
     };
   }
+  document.addEventListener('error', event => {
+    if (event.target.matches?.('img.product-photo')) event.target.remove();
+  }, true);
   document.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
     if(b.hasAttribute('data-filter')){activeCategory=b.dataset.filter;renderProducts();}
@@ -142,6 +160,7 @@
     return ['orders','checkout','staff','account'].includes(next)?next:'account';
   }
   $('#search').oninput=renderProducts;
+  $('#brand-select').onchange=event=>{activeBrand=event.target.value;renderProducts();};
   $('#history').onclick=()=>go('orders');
   $('#profile').onclick=()=>go(user?'account':'login');
   $('#bag').onclick=()=>go('cart');

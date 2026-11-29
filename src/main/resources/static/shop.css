@@ -11,3 +11,6 @@
 #page-body:has(>div:only-child:not([class])){max-width:100%}
 #page-body form,#page-body .panelstack{max-width:640px}
 #page-body .visual{max-width:550px}
+
+.brand-filter{display:flex;align-items:center;gap:12px;margin:0 0 18px}
+.brand-filter select{background:var(--panel);color:inherit;border:1px solid #494e4c;border-radius:8px;padding:8px 12px;max-width:70%;font:inherit}

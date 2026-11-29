@@ -48,7 +48,7 @@ class Notifications {
                 var target=targets.getFirst();
                 long orderId=(Long)job.get("purchase_id");
                 var order=db.queryForMap("SELECT total,status FROM purchase WHERE id=?",orderId);
-                String msg="VSG · Поступил заказ №"+orderId+" на "+order.get("total")+" ₽. Откройте заказы в кабинете продавца.";
+                String msg="VSG · Поступил заказ №"+orderId+" на "+order.get("total")+" BYN. Откройте заказы в кабинете продавца.";
                 String destination=(String)target.get("destination");
                 HttpRequest.Builder request;
                 Object body;

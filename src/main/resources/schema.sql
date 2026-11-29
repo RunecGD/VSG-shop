@@ -44,3 +44,11 @@ CREATE TABLE IF NOT EXISTS product_photo (
  product_id bigint PRIMARY KEY REFERENCES product(id) ON DELETE CASCADE,
  jpeg bytea NOT NULL
 );
+
+ALTER TABLE product ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
+ALTER TABLE product ADD COLUMN IF NOT EXISTS image_url text;
+
+ALTER TABLE product ADD COLUMN IF NOT EXISTS brand text;
+ALTER TABLE product ADD COLUMN IF NOT EXISTS flavor text;
+ALTER TABLE product ADD COLUMN IF NOT EXISTS strength numeric(8,2);
+ALTER TABLE product ADD COLUMN IF NOT EXISTS availability integer;

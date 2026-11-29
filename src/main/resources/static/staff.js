@@ -2,7 +2,7 @@
   "use strict";
   const labels = {NEW:"Новый", READY:"Готов к выдаче", DONE:"Выдан", CANCELLED:"Отменён"};
   const transitions = {NEW:[["READY","Готов к выдаче"],["CANCELLED","Отменить"]], READY:[["DONE","Выдать заказ"],["CANCELLED","Отменить"]]};
-  const money = n => new Intl.NumberFormat("ru-RU", {style:"currency",currency:"RUB",maximumFractionDigits:2}).format(n);
+  const money = n => new Intl.NumberFormat("ru-BY", {style:"currency",currency:"BYN",maximumFractionDigits:2}).format(n);
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
     if (text != null) node.textContent = text;
@@ -175,8 +175,19 @@
         const name = field(form,"Название",p?.name,{maxLength:120});
         const category = field(form,"Категория",p?.category,{maxLength:80});
         category.setAttribute("list",suggestions.id);
+        const brand = field(form,"Бренд",p?.brand,{required:false,maxLength:120});
+        const flavor = field(form,"Вкус, цвет или вариант",p?.flavor,{required:false,maxLength:160});
+        const strength = field(form,"Крепость",p?.strength ?? 0,{type:"number",min:"0",step:"0.01"});
+        const availability = field(form,"Исходное количество (Availability)",p?.availability ?? p?.stock ?? 0,{type:"number",min:"0",step:"1"});
+        const imageUrl = field(form,"Ссылка на фото (HTTPS)",p?.imageUrl,{type:"url",required:false});
+        const updateStrength = () => {
+          strength.disabled = category.value.trim().toLowerCase() === "под-системы";
+          if (strength.disabled) strength.value = "0";
+        };
+        category.addEventListener("input",updateStrength);
+        updateStrength();
         const description = field(form,"Описание",p?.description,{multiline:true,required:false});
-        const price = field(form,"Цена, ₽",p?.price,{type:"number",min:"0.01",step:"0.01"});
+        const price = field(form,"Цена, BYN",p?.price,{type:"number",min:"0.01",step:"0.01"});
         const stock = field(form,"Остаток, шт.",p?.stock ?? 0,{type:"number",min:"0",step:"1"});
         const color = field(form,"Цвет карточки",p?.color ?? "#ef7557",{type:"color"});
         const photo = field(form,"Фото товара · JPEG, PNG или WebP, до 15 МБ","",{type:"file",required:false});
@@ -207,7 +218,7 @@
           preview.hidden = remove.checked;
         };
         submit(form,p ? "Сохранить" : "Добавить товар",async () => api("admin/products"+(p ? "/"+p.id:""),p?"PUT":"POST",{
-          name:name.value.trim(),category:category.value.trim(),description:description.value.trim(),price:Number(price.value),stock:Number(stock.value),color:color.value,photo:remove?.checked ? "" : await pending
+          name:name.value.trim(),category:category.value.trim(),description:description.value.trim(),price:Number(price.value),stock:Number(stock.value),color:color.value,brand:brand.value.trim(),flavor:flavor.value.trim(),strength:Number(strength.value),availability:Number(availability.value),imageUrl:imageUrl.value.trim(),photo:remove?.checked ? "" : await pending
         }));
       });
     }
