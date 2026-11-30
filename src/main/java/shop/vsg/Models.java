@@ -16,6 +16,7 @@ final class Models {
         boolean staff() { return role.equals("ADMIN") || role.equals("SELLER"); }
     }
     record Slice<T>(List<T> items,long total,int page,int size) {}
+    record CatalogSlice<T>(List<T> items,boolean hasNext,int page,int size) {}
     record Window(int page,int size) {
         Window {
             Rules.check(page>=0 && size>=1 && size<=100,"Проверьте номер и размер страницы.");

@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS product_photo (
 );
 
 ALTER TABLE product ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS product_available_id ON product(id) WHERE NOT archived AND stock>0;
 ALTER TABLE product ADD COLUMN IF NOT EXISTS image_url text;
 
 ALTER TABLE product ADD COLUMN IF NOT EXISTS brand text;

@@ -117,16 +117,17 @@
     const seq=++catalogSequence;
     const q=new URLSearchParams({page:slice,size:pageSize,q:$('#search').value.trim(),category:activeCategory,brand:activeBrand,sort:$('#sort').value});
     $('#catalog-status').textContent='Загрузка…';$('#category-title').textContent=activeCategory||'Все товары';
-    $('#products').setAttribute('aria-busy','true');queryState();
+    $('#products').setAttribute('aria-busy','true');$('#pagination').replaceChildren();queryState();
     try{
       const data=await api('products?'+q);
       if(seq!==catalogSequence)return;
-      const last=Math.max(0,Math.ceil(data.total/pageSize)-1);
-      if(slice>last){slice=last;return loadProducts();}
+      if(slice>0&&!data.items.length){slice=0;return loadProducts();}
       itemsById.clear();data.items.forEach(remember);renderProducts(data.items);
-      $('#catalog-status').textContent=data.total&&['ADMIN','SELLER'].includes(user?.role)?'Найдено: '+data.total:'';
-      if(!data.total)$('#products').innerHTML='<div class="empty-results"><h3>Товаров не найдено</h3><p>Попробуйте изменить поиск или фильтры.</p><a class="outline" href="/">Сбросить фильтры</a></div>';
-      $('#pagination').innerHTML=pageControls(slice,data.total,pageSize);
+      $('#catalog-status').textContent='';
+      if(!data.items.length)$('#products').innerHTML='<div class="empty-results"><h3>Товаров не найдено</h3><p>Попробуйте изменить поиск или фильтры.</p><a class="outline" href="/">Сбросить фильтры</a></div>';
+      const previous=slice>0?'<button data-slice="'+(slice-1)+'">Назад</button>':'';
+      const next=data.hasNext?'<button data-slice="'+(slice+1)+'">Дальше</button>':'';
+      $('#pagination').innerHTML=previous+next;
     }catch(e){if(seq!==catalogSequence)return;$('#products').replaceChildren();$('#pagination').replaceChildren();$('#catalog-status').innerHTML=esc(e.message)+' <button class="textbtn" id="reload">Повторить</button>';$('#reload').onclick=loadProducts;}
     finally{if(seq===catalogSequence)$('#products').removeAttribute('aria-busy');}
   }

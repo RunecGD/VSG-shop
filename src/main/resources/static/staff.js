@@ -306,7 +306,7 @@
       main.replaceChildren(el("p","Загрузка…","muted"));
       for (const b of nav.children) b.setAttribute("aria-pressed",String(b.dataset.tab === current));
       try {
-        const path = {orders:"staff/orders",products:"products",users:"admin/users"}[tab];
+        const path = {orders:"staff/orders",products:"admin/products",users:"admin/users"}[tab];
         const params = new URLSearchParams({page:String(pageIndex[tab]),size:String(pageSize)});
         if (tab === "orders" && orderFilter !== "ALL") params.set("status",orderFilter);
         if (tab === "products" && productQuery) params.set("q",productQuery);

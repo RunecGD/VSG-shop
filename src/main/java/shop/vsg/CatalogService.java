@@ -12,8 +12,11 @@ import static shop.vsg.Rules.*;
 class CatalogService {
     private final CatalogRepository catalog;
     CatalogService(CatalogRepository catalog) { this.catalog=catalog; }
-    Slice<Map<String,Object>> list(Window w,boolean staff,String q,String category,String brand,String sort,boolean available) {
-        return catalog.catalog(w,staff,q,category,brand,sort,available);
+    CatalogSlice<Map<String,Object>> list(Window w,boolean staff,String q,String category,String brand,String sort) {
+        return catalog.catalog(w,staff,q,category,brand,sort);
+    }
+    Slice<Map<String,Object>> adminList(Window w,String query) {
+        return catalog.adminCatalog(w,query);
     }
     Map<String,Object> one(long id,boolean staff) {
         var p=catalog.one(id,staff);
