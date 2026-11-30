@@ -1,7 +1,11 @@
 (() => {
   "use strict";
-  const labels = {NEW:"Новый", READY:"Готов к выдаче", DONE:"Выдан", CANCELLED:"Отменён"};
-  const transitions = {NEW:[["READY","Готов к выдаче"],["CANCELLED","Отменить"]], READY:[["DONE","Выдать заказ"],["CANCELLED","Отменить"]]};
+  const labels = {DONE:"Выдан (архив)", NEW:"Новый", CONFIRMED:"Подтверждён", PAID:"Выдан и оплачен", DEBT:"Выдан в долг", CANCELLED:"Отменён"};
+  const transitions = {
+    NEW:[["CONFIRMED","Подтвердить заказ"],["CANCELLED","Отменить"]],
+    CONFIRMED:[["PAID","Выдать с оплатой"],["DEBT","Выдать в долг"],["CANCELLED","Отменить"]],
+    DEBT:[["PAID","Отметить оплату долга"]]
+  };
   const money = n => new Intl.NumberFormat("ru-BY", {style:"currency",currency:"BYN",maximumFractionDigits:2}).format(n);
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
@@ -75,14 +79,21 @@
     form p,form .actions{grid-column:1/-1}label{display:grid;gap:5px;font-size:14px;color:#d3d6d0}
     input,select,textarea{border:1px solid #555d58;border-radius:6px;background:#151918;color:inherit;padding:9px;width:100%}
     select{background:#151918}textarea{min-height:45px}small,.muted{color:#c0c5be}ul{padding-left:22px}
+    [hidden]{display:none!important}details>button{margin-top:12px}
     .notice{margin:12px clamp(16px,4vw,34px) 0;color:#ffc6b9}.notice:empty{display:none}
-    @media(max-width:560px){nav{gap:5px}nav button{padding:7px;font-size:14px}}
+    :host{display:block;min-width:0}header,nav,main{padding-inline:clamp(6px,2vw,24px)}
+    form,main,.row,label{min-width:0}.paging{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:22px}
+    .tools{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:12px}
+    .tools label{flex:1 1 190px}.tools button{min-height:42px}
+    .badge{padding:4px 10px;background:#393f3c;border-radius:20px;font-size:.85rem}
+    .blocked{color:#ffae98}.brand{font-weight:650}
+    @media(max-width:560px){nav{gap:5px}nav button{padding:8px;font-size:14px}form{grid-template-columns:minmax(0,1fr)}.actions button{flex:1 1 140px}.row{align-items:flex-start}}
   `;
-  let active = false;
+
   window.openStaff = async (knownUser) => {
-    if (active) return;
-    active = true;
+    if (document.getElementById("staff-workspace")) return;
     const host = el("div");
+    host.id = "staff-workspace";
     
     document.querySelector("#page-body").append(host);
     const shadow = host.attachShadow({mode:"open"});
@@ -96,7 +107,28 @@
     header.append(title);
     panel.append(header,nav,alert,main);
     shadow.append(css,panel);
-    let current = "orders", request = 0, orderFilter = "ALL", userQuery = "";
+    let current = "orders", request = 0, orderFilter = "ALL", userQuery = "", productQuery = "";
+    const pageSize = 12;
+    const pageIndex = {orders:0,products:0,users:0};
+    let account;
+    function searchTools(labelText, value, placeholder, apply) {
+      const form = el("form",null,"tools");
+      const search = field(form,labelText,value,{type:"search",required:false,placeholder});
+      const go = el("button","Найти");
+      go.type = "submit";
+      form.append(go);
+      form.onsubmit = event => {event.preventDefault();apply(search.value.trim());pageIndex[current]=0;load()};
+      main.append(form);
+    }
+    function paging(total) {
+      if (total <= pageSize) return;
+      const bar = el("div",null,"paging");
+      const number = pageIndex[current], count = Math.ceil(total/pageSize);
+      const prev = button("Назад",() => {pageIndex[current]--;load()});
+      const next = button("Дальше",() => {pageIndex[current]++;load()});
+      prev.disabled = number === 0;next.disabled = number+1 >= count;
+      bar.append(prev,el("span",`Страница ${number+1} из ${count}`),next);main.append(bar);
+    }
     const pages = {orders:"Заказы",products:"Каталог",users:"Пользователи"};
     function notify(msg) {alert.textContent = msg}
     function submit(form, text, work) {
@@ -122,10 +154,10 @@
       const render = () => {
         orderFilter = filter.value;
         list.replaceChildren();
-        rows.filter(o => orderFilter === "ALL" || o.status === orderFilter).forEach(o => {
+        rows.forEach(o => {
           const card = el("article",null,"card");
           const top = el("div",null,"row");
-          top.append(el("h3","Заказ №" + o.id),el("strong",labels[o.status] || o.status));
+          top.append(el("h3","Заказ №" + o.id),el("strong",labels[o.status] || o.status,"badge"));
           const date = new Date(o.createdAt).toLocaleString("ru-RU");
           card.append(top,el("small",date),el("p",o.name + " · " + o.phone));
           if (o.comment) card.append(el("p",o.comment,"muted"));
@@ -135,9 +167,9 @@
           const actions = el("div",null,"actions");
           (transitions[o.status] || []).forEach(([status,label]) => {
             const btn = button(label,async () => {
-              if (status === "CANCELLED" && !btn.dataset.confirmed) {
+              if (["DEBT","PAID","CANCELLED"].includes(status) && !btn.dataset.confirmed) {
                 btn.dataset.confirmed="1";
-                btn.textContent="Подтвердить отмену заказа №"+o.id;
+                btn.textContent=({DEBT:"Подтвердить выдачу в долг",PAID:"Подтвердить получение оплаты",CANCELLED:"Подтвердить отмену"})[status];
                 return;
               }
               actions.querySelectorAll("button").forEach(b=>b.disabled=true);
@@ -151,11 +183,12 @@
         });
         if (!list.childElementCount) list.append(el("p","Заказов с таким статусом пока нет.","muted"));
       };
-      filter.onchange = render;
+      filter.onchange = () => {orderFilter = filter.value;pageIndex.orders=0;load()};
       render();
     }
     function products(rows) {
       main.append(el("h2","Каталог"));
+      searchTools("Найти товар",productQuery,"Название или бренд",value=>productQuery=value);
       const suggestions = el("datalist");
       suggestions.id = "vsg-product-categories";
       const categories = new Set(["Жидкости","Картриджи","Испарители","Под-системы",...rows.map(p => p.category)]);
@@ -224,43 +257,47 @@
     }
     function users(rows) {
       main.append(el("h2","Пользователи"));
-      const search = field(main,"Найти пользователя",userQuery,{type:"search",required:false,placeholder:"Имя или почта"});
+      searchTools("Найти пользователя",userQuery,"Имя или почта",value => userQuery=value);
       const list = el("div",null,"list");
       main.append(list);
-      function render() {
-        list.replaceChildren();
-        const needle = search.value.trim().toLocaleLowerCase("ru");
-        userQuery = search.value;
-        rows.filter(u=>(u.name+" "+u.email).toLocaleLowerCase("ru").includes(needle)).forEach(u => {
-          const details = el("details");
-          const roleName = {CUSTOMER:"Покупатель",SELLER:"Продавец",ADMIN:"Администратор"}[u.role];
-          details.append(el("summary",u.name+" · "+u.email+" · "+roleName));
-          list.append(details);
-          if (u.role === "ADMIN") {details.append(el("p","У этой учётной записи права администратора."));return}
-          const form = el("form");
-          details.append(form);
-          const role = field(form,"Роль",u.role,{choices:[["CUSTOMER","Покупатель"],["SELLER","Продавец"]]});
-          const channel = field(form,"Уведомления",u.channel || "EMAIL",{choices:[["EMAIL","Электронная почта"],["TELEGRAM","Telegram"]]});
-          const destination = field(form,"Контакт продавца",u.destination);
-          const hint = el("p","","muted");
-          form.append(hint);
-          function update() {
-            const seller = role.value === "SELLER", tg = channel.value === "TELEGRAM";
-            channel.disabled = destination.disabled = !seller;
-            destination.type = tg ? "text" : "email";
-            destination.required = seller;
-            destination.pattern = tg ? "-?[0-9]+" : ".*";
-            destination.placeholder = tg ? "Числовой chat_id" : "seller@example.com";
-            hint.textContent = !seller ? "Выберите роль продавца, чтобы назначить получателя уведомлений." : tg ? "Продавец должен открыть бота и нажать «Старт». Введите числовой chat_id его чата с ботом." : "На этот адрес будут приходить уведомления о новых заказах.";
-          }
-          role.onchange = update; channel.onchange = () => {destination.value="";update()}; update();
-          submit(form,"Сохранить",() => api("admin/users/"+u.id,"PATCH",{
-            role:role.value,channel:role.value==="SELLER"?channel.value:null,destination:role.value==="SELLER"?destination.value.trim():null
-          }));
+      for (const u of rows) {
+        const details = el("details");
+        const roles = [["CUSTOMER","Покупатель"],["SELLER","Продавец"],["ADMIN","Администратор"]];
+        const summary = el("summary",u.name+" · "+u.email+" · "+Object.fromEntries(roles)[u.role]);
+        if (u.blocked) summary.append(el("span"," · Заблокирован","blocked"));
+        details.append(summary); list.append(details);
+        if (String(u.id) === String(account.id)) {
+          details.append(el("p","Это ваша учётная запись администратора.","muted"));
+          continue;
+        }
+        const form = el("form");details.append(form);
+        const role = field(form,"Роль",u.role,{choices:roles});
+        const destination = field(form,"Telegram chat_id продавца",u.destination,{required:false,pattern:"-?[0-9]+",placeholder:"Числовой chat_id"});
+        const hint = el("p","Продавец должен открыть бота и нажать «Старт». Введите числовой идентификатор чата с ботом.","muted");
+        form.append(hint);
+        function update() {
+          const seller = role.value === "SELLER";
+          destination.parentElement.hidden = hint.hidden = !seller;
+          destination.disabled = !seller;
+          destination.required = seller;
+        }
+        role.onchange = update; update();
+        submit(form,"Сохранить роль",async () => {
+          await api("admin/users/"+u.id,"PATCH",{role:role.value,destination:role.value==="SELLER"?destination.value.trim():null});
         });
-        if (!list.childElementCount) list.append(el("p","Пользователей по этому запросу нет.","muted"));
+        const access = button(u.blocked ? "Разблокировать" : "Заблокировать",async () => {
+          if (!u.blocked && !access.dataset.confirmed) {
+            access.dataset.confirmed="1";
+            access.textContent="Подтвердить блокировку";
+            return;
+          }
+          access.disabled = true;
+          try {await api("admin/users/"+u.id,"PATCH",{blocked:!u.blocked});await load();notify(u.blocked?"Доступ восстановлен.":"Пользователь заблокирован.")}
+          catch(err){notify(err.message);access.disabled=false}
+        },u.blocked?"":"danger");
+        details.append(access);
       }
-      search.oninput = render; render();
+      if (!rows.length) list.append(el("p","Пользователей по этому запросу нет.","muted"));
     }
     async function load() {
       const seq = ++request;
@@ -270,10 +307,17 @@
       for (const b of nav.children) b.setAttribute("aria-pressed",String(b.dataset.tab === current));
       try {
         const path = {orders:"staff/orders",products:"products",users:"admin/users"}[tab];
-        const data = await api(path);
+        const params = new URLSearchParams({page:String(pageIndex[tab]),size:String(pageSize)});
+        if (tab === "orders" && orderFilter !== "ALL") params.set("status",orderFilter);
+        if (tab === "products" && productQuery) params.set("q",productQuery);
+        if (tab === "users" && userQuery) params.set("q",userQuery);
+        const data = await api(path+"?"+params);
         if (seq !== request || !host.isConnected) return;
         main.replaceChildren();
-        ({orders,products,users})[tab](data);
+        const lastPage = Math.max(0,Math.ceil(data.total/pageSize)-1);
+        if (pageIndex[tab] > lastPage) {pageIndex[tab]=lastPage;return load()}
+        ({orders,products,users})[tab](data.items);
+        paging(data.total);
       } catch(err) {
         if (seq !== request) return;
         notify(err.message); main.replaceChildren(button("Обновить",load));
@@ -281,6 +325,7 @@
     }
     try {
       const user = knownUser || await api("me");
+      account=user;
       if (!user || !["SELLER","ADMIN"].includes(user.role)) throw new Error("Для рабочего кабинета нужна учётная запись сотрудника.");
       title.textContent = user.role === "ADMIN" ? "Кабинет администратора" : "Кабинет продавца";
       const accessible = user.role === "ADMIN" ? Object.keys(pages) : ["orders"];

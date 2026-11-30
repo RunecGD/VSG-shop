@@ -52,3 +52,7 @@ ALTER TABLE product ADD COLUMN IF NOT EXISTS brand text;
 ALTER TABLE product ADD COLUMN IF NOT EXISTS flavor text;
 ALTER TABLE product ADD COLUMN IF NOT EXISTS strength numeric(8,2);
 ALTER TABLE product ADD COLUMN IF NOT EXISTS availability integer;
+
+ALTER TABLE member ADD COLUMN IF NOT EXISTS blocked boolean NOT NULL DEFAULT false;
+ALTER TABLE member ADD COLUMN IF NOT EXISTS session_version bigint NOT NULL DEFAULT 0;
+UPDATE purchase SET status='CONFIRMED' WHERE status='READY';

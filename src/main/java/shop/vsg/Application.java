@@ -41,7 +41,7 @@ public class Application {
             if (Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM member WHERE role='ADMIN')", Boolean.class))) return;
             String mail = System.getenv().getOrDefault("ADMIN_EMAIL","").strip().toLowerCase(Locale.ROOT);
             String password = System.getenv().getOrDefault("ADMIN_PASSWORD","");
-            if (!Api.validEmail(mail) || !Api.validPassword(password))
+            if (!Rules.validEmail(mail) || !Rules.validPassword(password))
                 throw new IllegalStateException("Set ADMIN_EMAIL and ADMIN_PASSWORD (8 or more characters, maximum 72 UTF-8 bytes)");
             db.update("INSERT INTO member(name,email,hash,role) VALUES('Администратор',?,?,'ADMIN')", mail,bcrypt.encode(password));
         };

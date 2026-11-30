@@ -1,0 +1,34 @@
+package shop.vsg;
+
+import jakarta.servlet.http.*;
+import java.util.*;
+import org.springframework.http.*;
+import org.springframework.web.bind.annotation.*;
+import static shop.vsg.Models.*;
+
+@RestController
+@RequestMapping("/api")
+class CatalogController {
+    private final CatalogService catalog;
+    private final AccountService accounts;
+    CatalogController(CatalogService catalog,AccountService accounts) { this.catalog=catalog; this.accounts=accounts; }
+    private boolean staff(HttpServletRequest req) { Member user=accounts.current(req); return user!=null && user.staff(); }
+    @GetMapping("/products") Slice<Map<String,Object>> products(HttpServletRequest req,@RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="24") int size,@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="") String category,
+            @RequestParam(defaultValue="") String brand,@RequestParam(defaultValue="new") String sort,@RequestParam(defaultValue="false") boolean available) {
+        return catalog.list(new Window(page,size),staff(req),q,category,brand,sort,available);
+    }
+    @GetMapping("/products/{id}") Map<String,Object> product(@PathVariable long id,HttpServletRequest req) { return catalog.one(id,staff(req)); }
+    @GetMapping("/categories") List<String> categories() { return catalog.categories(); }
+    @GetMapping("/brands") List<String> brands(@RequestParam(defaultValue="") String category) { return catalog.brands(category); }
+    @GetMapping(value="/products/{id}/photo",produces=MediaType.IMAGE_JPEG_VALUE) byte[] photo(@PathVariable long id) { return catalog.photo(id); }
+    @PostMapping("/admin/products") Map<String,Object> create(@RequestBody Product p,HttpServletRequest req) {
+        accounts.require(req,"ADMIN"); return catalog.save(null,p);
+    }
+    @PutMapping("/admin/products/{id}") Map<String,Object> update(@PathVariable long id,@RequestBody Product p,HttpServletRequest req) {
+        accounts.require(req,"ADMIN"); return catalog.save(id,p);
+    }
+    @DeleteMapping("/admin/products/{id}") void archive(@PathVariable long id,HttpServletRequest req) {
+        accounts.require(req,"ADMIN"); catalog.archive(id);
+    }
+}

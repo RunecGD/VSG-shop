@@ -1,8 +1,30 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111313"><title>VSG — вейп-шоп</title><link rel="stylesheet" href="/shop.css"><script src="/staff.js" defer></script><script src="/shop.js" defer></script></head>
-<body><header><div class="wrap bar"><a href="/" class="brand" aria-label="VSG, главная">VSG</a><nav><a href="/#catalog">Каталог</a><button id="history">Мои заказы</button></nav><div class="actions"><button id="profile" class="outline"><i data-icon="user"></i><span>Войти</span></button><button id="bag" class="bag"><i data-icon="bag"></i><span>Корзина</span><b id="bagcount">0</b></button></div></div></header>
-<main id="storefront" class="wrap"><section class="hero"><div class="hero-copy"><div class="kicker"><em></em> VSG STORE</div><h1>Вейп-шоп<span>VSG<span class="hero-dot">.</span></span></h1><p>Под-системы, жидкости и комплектующие. Выбирайте по наличию и оформляйте заказ.</p><a class="primary" href="/#catalog">Открыть каталог</a></div><div class="hero-art" aria-hidden="true"><div class="halo"></div><div class="hero-word">VSG</div><div class="device d1"><div class="tip"></div><div class="shell"><div class="rail"></div><div class="display"></div><b>VSG</b></div></div><div class="device d2"><div class="tip"></div><div class="shell"><div class="rail"></div><div class="display"></div><b>VSG</b></div></div><span class="art-caption">VSG / DEVICE SERIES</span></div></section>
-<section id="catalog"><div class="sectionhead"><div><div class="kicker"><em></em> АССОРТИМЕНТ</div><h2>Каталог товаров</h2></div><label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="Поиск по каталогу" aria-label="Поиск по каталогу"></label></div><div id="filters" class="filters"></div><label id="brand-filter" class="brand-filter" hidden>Бренд <select id="brand-select"><option value="">Все бренды</option></select></label><div id="catalog-status" role="status"></div><div id="products" class="grid"></div></section></main>
-<main id="subpage" class="wrap" hidden><a href="/#catalog" class="textbtn">В каталог</a><h1 id="page-title"></h1><div id="page-body"></div></main>
-<footer><div class="wrap bar"><span class="brand">VSG</span><span>Вейп-шоп VSG</span><b>18+</b></div></footer>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#172740"><title>Каталог · VSG</title>
+  <link rel="stylesheet" href="/shop.css"><script src="/staff.js" defer></script><script src="/shop.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a href="/" class="brand" aria-label="VSG, главная">VSG<span class="brand-mark"></span></a>
+  <nav aria-label="Основная навигация"><a href="/">Каталог</a><a href="/?page=orders">Мои заказы</a></nav>
+  <div class="actions"><button id="profile" class="outline"><i data-icon="user"></i><span>Войти</span></button><a href="/?page=cart" class="bag"><i data-icon="bag"></i><span>Корзина</span><b id="bagcount">0</b></a></div>
+</div></header>
+<main id="storefront" class="wrap">
+  <section class="hero"><div class="hero-copy"><span class="eyebrow">VSG STORE</span><h1>Каталог<span>.</span></h1><p>Под-системы, жидкости и комплектующие</p></div>
+  <div class="hero-art" aria-hidden="true"><div class="rings"></div><div class="device d1"><div class="tip"></div><div class="shell"><div class="display"></div><b>VSG</b></div></div><div class="device d2"><div class="tip"></div><div class="shell"><div class="display"></div><b>VSG</b></div></div></div></section>
+  <section id="catalog" aria-label="Каталог товаров">
+    <div id="filters" class="filters" aria-label="Категории"></div>
+    <div class="toolbar">
+      <label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="Найти товар, вкус или бренд" aria-label="Найти товар, вкус или бренд"></label>
+      <label id="brand-filter" class="selectbox" hidden><span>Бренд</span><select id="brand-select" aria-label="Бренд"><option value="">Все бренды</option></select></label>
+      <label class="selectbox"><span>Сортировка</span><select id="sort" aria-label="Сортировка"><option value="new">Сначала новые</option><option value="price_asc">Сначала дешевле</option><option value="price_desc">Сначала дороже</option><option value="name">По названию</option></select></label>
+    </div>
+    <div class="resulthead"><h2 id="category-title">Все товары</h2><span id="catalog-status" role="status"></span></div>
+    <div id="products" class="grid"></div><div id="pagination" class="pagination" aria-label="Страницы каталога"></div>
+  </section>
+</main>
+<main id="subpage" class="wrap" hidden><a href="/" class="backlink">В каталог</a><h1 id="page-title"></h1><div id="page-body"></div></main>
+<footer><div class="wrap bar"><a href="/" class="brand">VSG<span class="brand-mark"></span></a><span>Вейп-шоп VSG</span><b>18+</b></div></footer>
 <div id="notice" role="status"></div></body></html>

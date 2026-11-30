@@ -25,9 +25,9 @@ class Notifications {
         db.update("""
             INSERT INTO notice(purchase_id,recipient)
             SELECT p.id,m.id FROM purchase p CROSS JOIN member m
-            WHERE p.status='NEW' AND m.role='SELLER'
+            WHERE p.status='NEW' AND m.role='SELLER' AND NOT m.blocked AND m.channel='TELEGRAM'
               AND NOT EXISTS(SELECT 1 FROM notice n LEFT JOIN member r ON r.id=n.recipient
-                             WHERE n.purchase_id=p.id AND (n.delivered_at IS NOT NULL OR r.role='SELLER'))
+                             WHERE n.purchase_id=p.id AND (n.delivered_at IS NOT NULL OR (r.role='SELLER' AND NOT r.blocked AND r.channel='TELEGRAM')))
             ON CONFLICT DO NOTHING
             """);
         for(int n=0;n<10;n++) {
@@ -35,7 +35,7 @@ class Notifications {
             var jobs=db.queryForList("""
                 UPDATE notice SET attempts=attempts+1,available_at=now()+interval '90 seconds'
                 WHERE id=(SELECT n.id FROM notice n JOIN member m ON m.id=n.recipient
-                    WHERE n.delivered_at IS NULL AND n.available_at<=now() AND m.role='SELLER'
+                    WHERE n.delivered_at IS NULL AND n.available_at<=now() AND m.role='SELLER' AND NOT m.blocked AND m.channel='TELEGRAM'
                     ORDER BY n.available_at,n.id LIMIT 1 FOR UPDATE OF n SKIP LOCKED)
                 RETURNING id,recipient,purchase_id,attempts
                 """);
@@ -43,32 +43,27 @@ class Notifications {
             var job=jobs.getFirst();
             long id=(Long)job.get("id");
             try {
-                var targets=db.queryForList("SELECT channel,destination FROM member WHERE id=? AND role='SELLER'",job.get("recipient"));
+                var targets=db.queryForList("SELECT destination FROM member WHERE id=? AND role='SELLER' AND NOT blocked AND channel='TELEGRAM'",job.get("recipient"));
                 if(targets.isEmpty()) continue;
                 var target=targets.getFirst();
                 long orderId=(Long)job.get("purchase_id");
                 var order=db.queryForMap("SELECT total,status FROM purchase WHERE id=?",orderId);
                 String msg="VSG · Поступил заказ №"+orderId+" на "+order.get("total")+" BYN. Откройте заказы в кабинете продавца.";
                 String destination=(String)target.get("destination");
-                HttpRequest.Builder request;
-                Object body;
-                if("TELEGRAM".equals(target.get("channel"))) {
-                    request=HttpRequest.newBuilder(URI.create("https://api.telegram.org/bot"+setting("TELEGRAM_BOT_TOKEN")+"/sendMessage"));
-                    body=Map.of("chat_id",destination,"text",msg);
-                } else {
-                    request=HttpRequest.newBuilder(URI.create("https://api.resend.com/emails"))
-                        .header("Authorization","Bearer "+setting("RESEND_API_KEY")).header("Idempotency-Key","vsg-notice-"+id);
-                    body=Map.of("from",setting("MAIL_FROM"),"to",List.of(destination),"subject","VSG · Заказ №"+orderId,"text",msg);
-                }
+                var request=HttpRequest.newBuilder(URI.create("https://api.telegram.org/bot"+setting("TELEGRAM_BOT_TOKEN")+"/sendMessage"));
+                var body=Map.of("chat_id",destination,"text",msg);
                 HttpResponse<Void> res=http.send(request.timeout(Duration.ofSeconds(12)).header("Content-Type","application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),HttpResponse.BodyHandlers.discarding());
-                if(res.statusCode()/100!=2) throw new IllegalStateException("Provider returned "+res.statusCode());
+                if(res.statusCode()/100!=2) {
+                    log.warn("Telegram rejected notice {} with HTTP {}",id,res.statusCode());
+                    throw new IllegalStateException("Telegram rejected notification");
+                }
                 db.update("UPDATE notice SET delivered_at=now() WHERE id=?",id);
             } catch(Exception e) {
                 int attempts=(Integer)job.get("attempts");
                 int delay=Math.min(3600,10*(1<<Math.min(attempts,9)));
                 db.update("UPDATE notice SET available_at=now()+(? * interval '1 second') WHERE id=?",delay,id);
-                // Provider exceptions may contain a bot token or email; keep logs free of both.
+                // Provider exceptions may contain a bot token; keep logs free of both.
                 log.warn("Notice {} pending after attempt {}",id,attempts);
                 if(e instanceof InterruptedException) { Thread.currentThread().interrupt(); return; }
             }
