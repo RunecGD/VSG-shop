@@ -9,21 +9,28 @@ import static shop.vsg.Models.*;
 class AccountRepository {
     private final JdbcTemplate db;
     AccountRepository(JdbcTemplate db) { this.db=db; }
-    private static final String USER_FIELDS="id,name,email,role,channel,destination,blocked";
+    private static final String USER_FIELDS="id,name,email,role,channel,destination,blocked,telegram_username";
     Map<String,Object> identity(long id) {
-        return db.queryForList("SELECT id,name,email,role,blocked,session_version FROM member WHERE id=?",id).stream().findFirst().orElse(null);
+        return db.queryForList("SELECT id,name,email,role,blocked,session_version,telegram_subject,telegram_username FROM member WHERE id=?",id).stream().findFirst().orElse(null);
     }
     Map<String,Object> credentials(String email) {
-        return db.queryForList("SELECT id,hash,blocked FROM member WHERE email=?",email).stream().findFirst().orElse(null);
+        return db.queryForList("SELECT id,hash FROM member WHERE email=? AND role IN ('ADMIN','SELLER') AND hash IS NOT NULL",email).stream().findFirst().orElse(null);
     }
-    long create(String name,String mail,String hash) {
-        return db.queryForObject("INSERT INTO member(name,email,hash,role) VALUES(?,?,?,'CUSTOMER') RETURNING id",Long.class,name,mail,hash);
+    long upsertTelegram(String subject,String name,String username) {
+        return db.queryForObject("""
+            INSERT INTO member(telegram_subject,name,telegram_username,role)
+            VALUES(?,?,?,'CUSTOMER')
+            ON CONFLICT (telegram_subject) DO UPDATE
+            SET name=excluded.name,telegram_username=excluded.telegram_username
+            RETURNING id
+            """,Long.class,subject,name,username);
     }
     Slice<Map<String,Object>> users(Window window,String search) {
         String pattern="%"+search+"%";
-        String from=" FROM member WHERE email ILIKE ? OR name ILIKE ?";
-        return new Slice<>(db.queryForList("SELECT "+USER_FIELDS+from+" ORDER BY id DESC LIMIT ? OFFSET ?",pattern,pattern,window.size(),window.offset()),
-            db.queryForObject("SELECT COUNT(*)"+from,Long.class,pattern,pattern),window.page(),window.size());
+        String usernamePattern="%"+search.strip().replaceFirst("^@", "")+"%";
+        String from=" FROM member WHERE email ILIKE ? OR name ILIKE ? OR telegram_username ILIKE ?";
+        return new Slice<>(db.queryForList("SELECT "+USER_FIELDS+from+" ORDER BY id DESC LIMIT ? OFFSET ?",pattern,pattern,usernamePattern,window.size(),window.offset()),
+            db.queryForObject("SELECT COUNT(*)"+from,Long.class,pattern,pattern,usernamePattern),window.page(),window.size());
     }
     void lockRoleChanges() { db.queryForList("SELECT pg_advisory_xact_lock(714973141)"); }
     Map<String,Object> lockedUser(long id) {

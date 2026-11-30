@@ -24,11 +24,6 @@ class AccountController {
         return member == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(member);
     }
 
-    @PostMapping("/register")
-    Member register(@RequestBody Login body, HttpServletRequest req) {
-        return accounts.register(body, req);
-    }
-
     @PostMapping("/login")
     Member login(@RequestBody Login body, HttpServletRequest req) {
         return accounts.login(body, req);

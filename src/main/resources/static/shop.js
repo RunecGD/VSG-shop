@@ -126,7 +126,7 @@
       $('#catalog-status').textContent='';
       if(!data.items.length)$('#products').innerHTML='<div class="empty-results"><h3>Товаров не найдено</h3><p>Попробуйте изменить поиск или фильтры.</p><a class="outline" href="/">Сбросить фильтры</a></div>';
       const previous=slice>0?'<button data-slice="'+(slice-1)+'">Назад</button>':'';
-      const next=data.hasNext?'<button data-slice="'+(slice+1)+'">Дальше</button>':'';
+      const next=data.hasNext?'<button data-slice="'+(slice+1)+'">Показать больше</button>':'';
       $('#pagination').innerHTML=previous+next;
     }catch(e){if(seq!==catalogSequence)return;$('#products').replaceChildren();$('#pagination').replaceChildren();$('#catalog-status').innerHTML=esc(e.message)+' <button class="textbtn" id="reload">Повторить</button>';$('#reload').onclick=loadProducts;}
     finally{if(seq===catalogSequence)$('#products').removeAttribute('aria-busy');}
@@ -136,17 +136,25 @@
     show(p.name,'<div class="product-layout"><div class="photo-link">'+art(p)+stock(p)+'</div><div class="product-info"><span class="productbrand">'+esc(p.brand||p.category)+'</span><p>'+esc(p.category)+'</p><div class="specs">'+attributes(p)+'</div><p class="description">'+esc(p.description)+'</p><span class="small">'+(p.inStock?'В наличии':'Нет в наличии')+'</span><b class="price">'+money(p.price)+'</b><button data-add="'+p.id+'" class="primary" '+(p.inStock?'':'disabled')+'>'+(p.inStock?'Добавить в корзину':'Нет в наличии')+'</button></div></div>');
   }
   function updateUser(u){user=u;$('#profile span').textContent=u?'Кабинет':'Войти';}
-  function auth(signup=false){
-    show(signup?'Регистрация':'Вход', '<form id="authform">'+(signup?'<label>Имя<input name="name" required maxlength="80" autocomplete="name"></label>':'')+'<label>Электронная почта<input type="email" name="email" required maxlength="200" autocomplete="email"></label><label>Пароль<input name="password" type="password" required '+(signup?'minlength="8" maxlength="72" autocomplete="new-password"':'autocomplete="current-password"')+'></label>'+errorBox+'<button class="primary">'+(signup?'Создать аккаунт':'Войти')+'</button></form><button class="textbtn" id="switchauth">'+(signup?'Уже есть аккаунт? Войти':'Создать аккаунт')+'</button>');
-    $('#switchauth').onclick=()=>go(signup?'login':'register',{next:params.get('next')||'account'});
+  function auth(){
+    const next=nextPage();
+    const keepNext=new URLSearchParams({next});
+    const telegramError=params.get('telegram');
+    const error=telegramError==='unavailable'?'Вход через Telegram пока недоступен.':
+      telegramError==='failed'?'Не удалось войти через Telegram. Попробуйте ещё раз.':'';
+    show('Вход', '<div class="panelstack"><a class="primary" href="/api/auth/telegram?'+keepNext+'">Войти через Telegram</a>'+
+      '<div class="error" role="alert">'+esc(error)+'</div><details><summary>Вход для сотрудников</summary>'+
+      '<form id="authform"><label>Электронная почта<input type="email" name="email" required maxlength="254" autocomplete="username"></label>'+
+      '<label>Пароль<input name="password" type="password" required autocomplete="current-password"></label>'+
+      '<div class="error" role="alert"></div><button class="primary">Войти</button></form></details></div>');
     $('#authform').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const btn=form.querySelector('button');btn.disabled=true;
-      try{updateUser(await api(signup?'register':'login','POST',Object.fromEntries(new FormData(form))));location.replace('/?page='+nextPage());}
-      catch(ex){err(ex.message);}finally{btn.disabled=false;}
+      try{updateUser(await api('login','POST',Object.fromEntries(new FormData(form))));location.replace('/?page='+next);}
+      catch(ex){form.querySelector('.error').textContent=ex.message;}finally{btn.disabled=false;}
     };
   }
   function account(){
     if(!user) return go('login',{next:'account'});
-    show('Личный кабинет','<div class="panelstack"><div><b>'+esc(user.name)+'</b><p class="small">'+esc(user.email)+'</p></div><button class="primary" id="myorders">История заказов</button>'+(user.role==='ADMIN'||user.role==='SELLER'?'<button class="outline" id="staffopen">Управление магазином</button>':'')+'<button class="outline" id="signout">Выйти</button>'+errorBox+'</div>');
+    show('Личный кабинет','<div class="panelstack"><div><b>'+esc(user.name)+'</b><p class="small">'+esc(user.telegramUsername?'@'+user.telegramUsername:user.email)+'</p></div><button class="primary" id="myorders">История заказов</button>'+(user.role==='ADMIN'||user.role==='SELLER'?'<button class="outline" id="staffopen">Управление магазином</button>':'')+'<button class="outline" id="signout">Выйти</button>'+errorBox+'</div>');
     $('#myorders').onclick=()=>go('orders');if($('#staffopen'))$('#staffopen').onclick=()=>go('staff');
     $('#signout').onclick=async()=>{try{await api('logout','POST');updateUser(null);location.replace('/');}catch(e){err(e.message);}};
   }
@@ -231,7 +239,7 @@
         case 'checkout': return Object.keys(cart).length?checkout():location.replace('/?page=cart');
         case 'orders': await historyView(); if(user && params.get('created')) toast('Заказ №'+params.get('created')+' оформлен');return;
         case 'account': return account();
-        case 'login': case 'register': return user?location.replace('/?page='+nextPage()):auth(page==='register');
+        case 'login': case 'register': return user?location.replace('/?page='+nextPage()):auth();
         case 'staff':
           if(!user) return go('login',{next:'staff'});
           show('Управление магазином','');

@@ -2,7 +2,6 @@ package shop.vsg;
 
 import jakarta.servlet.http.*;
 import java.util.*;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,10 +19,11 @@ class AccountService {
         HttpSession session=req.getSession(false);
         if(session==null || !(session.getAttribute("uid") instanceof Long id)) return null;
         var m=accounts.identity(id);
-        if(m==null || Boolean.TRUE.equals(m.get("blocked")) || !Objects.equals(m.get("session_version"),session.getAttribute("version"))) {
+        if(m==null || Boolean.TRUE.equals(m.get("blocked")) || ("CUSTOMER".equals(m.get("role")) && m.get("telegram_subject")==null)
+                || !Objects.equals(m.get("session_version"),session.getAttribute("version"))) {
             session.invalidate(); return null;
         }
-        return new Member(id,(String)m.get("name"),(String)m.get("email"),(String)m.get("role"));
+        return member(id,m);
     }
     Member require(HttpServletRequest req,String... roles) {
         Member m=current(req);
@@ -38,16 +38,15 @@ class AccountService {
         var session=req.getSession(true);
         session.setAttribute("uid",id);
         session.setAttribute("version",m.get("session_version"));
-        return new Member(id,(String)m.get("name"),(String)m.get("email"),(String)m.get("role"));
+        return member(id,m);
     }
     void logout(HttpServletRequest req) { if(req.getSession(false)!=null) req.getSession(false).invalidate(); }
-    Member register(Login body,HttpServletRequest req) {
-        String name=field(body.name(),100,"Имя");
-        String email=field(body.email(),254,"Email").toLowerCase(Locale.ROOT);
-        check(validEmail(email),"Проверьте email.");
-        check(validPassword(body.password()),"Пароль должен содержать от 8 символов и до 72 байт UTF-8.");
-        try { return signIn(req,accounts.create(name,email,bcrypt.encode(body.password()))); }
-        catch(DuplicateKeyException e) { throw fail(HttpStatus.CONFLICT,"Этот email уже зарегистрирован."); }
+    Member telegramLogin(String subject,String name,String username,HttpServletRequest req) {
+        return signIn(req,accounts.upsertTelegram(subject,name,username));
+    }
+    private Member member(long id,Map<String,Object> row) {
+        return new Member(id,(String)row.get("name"),(String)row.get("email"),
+            (String)row.get("role"),(String)row.get("telegram_username"));
     }
     Member login(Login body,HttpServletRequest req) {
         var user=accounts.credentials(field(body.email(),254,"Email").toLowerCase(Locale.ROOT));

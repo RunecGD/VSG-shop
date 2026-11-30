@@ -263,7 +263,7 @@
       for (const u of rows) {
         const details = el("details");
         const roles = [["CUSTOMER","Покупатель"],["SELLER","Продавец"],["ADMIN","Администратор"]];
-        const summary = el("summary",u.name+" · "+u.email+" · "+Object.fromEntries(roles)[u.role]);
+        const summary = el("summary",u.name+(u.telegram_username?" · @"+u.telegram_username:u.email?" · "+u.email:"")+" · "+Object.fromEntries(roles)[u.role]);
         if (u.blocked) summary.append(el("span"," · Заблокирован","blocked"));
         details.append(summary); list.append(details);
         if (String(u.id) === String(account.id)) {

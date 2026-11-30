@@ -57,3 +57,9 @@ ALTER TABLE product ADD COLUMN IF NOT EXISTS availability integer;
 ALTER TABLE member ADD COLUMN IF NOT EXISTS blocked boolean NOT NULL DEFAULT false;
 ALTER TABLE member ADD COLUMN IF NOT EXISTS session_version bigint NOT NULL DEFAULT 0;
 UPDATE purchase SET status='CONFIRMED' WHERE status='READY';
+
+ALTER TABLE member ALTER COLUMN email DROP NOT NULL;
+ALTER TABLE member ALTER COLUMN hash DROP NOT NULL;
+ALTER TABLE member ADD COLUMN IF NOT EXISTS telegram_subject varchar(255);
+ALTER TABLE member ADD COLUMN IF NOT EXISTS telegram_username varchar(64);
+CREATE UNIQUE INDEX IF NOT EXISTS member_telegram_subject ON member(telegram_subject);
