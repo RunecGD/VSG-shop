@@ -1,12 +1,15 @@
 package shop.vsg;
 
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import static shop.vsg.Models.*;
 
 @Repository
 class OrderRepository {
+    private static final Logger log=LoggerFactory.getLogger(OrderRepository.class);
     private final JdbcTemplate db;
     OrderRepository(JdbcTemplate db) { this.db=db; }
     private static final String COLUMNS="id,created_at AS \"createdAt\",status,total,name,comment";
@@ -51,7 +54,8 @@ class OrderRepository {
     }
     void finalizeOrder(long order) {
         db.update("UPDATE purchase SET total=(SELECT SUM(price*quantity) FROM purchase_item WHERE purchase_id=?) WHERE id=?",order,order);
-        db.update("INSERT INTO notice(purchase_id,recipient) SELECT ?,id FROM member WHERE role='ADMIN' AND NOT blocked AND channel='TELEGRAM' AND destination IS NOT NULL",order);
+        int recipients=db.update("INSERT INTO notice(purchase_id,recipient) SELECT ?,id FROM member WHERE role='ADMIN' AND NOT blocked AND channel='TELEGRAM' AND destination IS NOT NULL",order);
+        log.info("Order {}: queued Telegram notifications for {} administrator(s)",order,recipients);
     }
     String lockStatus(long id) {
         return db.queryForList("SELECT status FROM purchase WHERE id=? FOR UPDATE",String.class,id).stream().findFirst().orElse(null);
