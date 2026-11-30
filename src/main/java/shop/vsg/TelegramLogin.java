@@ -47,7 +47,7 @@ class TelegramLogin {
     }
 
     record Attempt(String state, String verifier, String nonce, String next, Instant expiresAt) {}
-    record Profile(String subject, String name, String username) {}
+    record Profile(String subject, String name, String username, Long telegramId) {}
 
     boolean configured() {
         if (!clientId.matches("[0-9]+") || clientSecret.isBlank()) return false;
@@ -128,7 +128,9 @@ class TelegramLogin {
         String name = claims.path("name").asText().replace("\u0000", "").strip();
         if (name.isEmpty()) name = username == null ? "Покупатель Telegram" : username;
         name = name.substring(0, name.offsetByCodePoints(0, Math.min(100, name.codePointCount(0, name.length()))));
-        return new Profile(subject, name, username);
+        var id = claims.path("id");
+        Long telegramId = id.isIntegralNumber() && id.canConvertToLong() && id.longValue() > 0 ? id.longValue() : null;
+        return new Profile(subject, name, username, telegramId);
     }
 
     private JsonNode fetchJson(HttpRequest request) throws IOException, InterruptedException {

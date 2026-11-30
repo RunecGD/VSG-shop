@@ -41,8 +41,8 @@ class AccountService {
         return member(id,m);
     }
     void logout(HttpServletRequest req) { if(req.getSession(false)!=null) req.getSession(false).invalidate(); }
-    Member telegramLogin(String subject,String name,String username,HttpServletRequest req) {
-        return signIn(req,accounts.upsertTelegram(subject,name,username));
+    Member telegramLogin(String subject,String name,String username,Long telegramId,HttpServletRequest req) {
+        return signIn(req,accounts.upsertTelegram(subject,name,username,telegramId));
     }
     private Member member(long id,Map<String,Object> row) {
         return new Member(id,(String)row.get("name"),(String)row.get("email"),

@@ -30,8 +30,6 @@ class OrderService {
     @Transactional
     public Map<String, Object> checkout(Member member, Checkout c) {
         check(c.requestId() != null, "Отсутствует идентификатор заказа.");
-        String phone = field(c.phone(), 32, "Телефон");
-        check(phone.matches("[+0-9() .-]+") && phone.replaceAll("[^0-9]", "").matches("[0-9]{7,15}"), "Проверьте номер телефона.");
         String comment = Objects.toString(c.comment(), "").strip();
         check(comment.length() <= 1000, "Сократите комментарий до 1000 символов.");
         check(c.items() != null && !c.items().isEmpty() && c.items().size() <= 100, "Проверьте корзину.");
@@ -40,7 +38,7 @@ class OrderService {
             check(i != null && i.productId() != null && i.quantity() != null && i.quantity() > 0 && i.quantity() <= 99, "Количество должно быть от 1 до 99.");
             check(items.put(i.productId(), i.quantity()) == null, "Повтор позиции в корзине.");
         }
-        Long id = orders.insert(member, c.requestId(), phone, comment);
+        Long id = orders.insert(member, c.requestId(), comment);
         if (id == null) return one(orders.previous(member.id(), c.requestId()), member.id());
         for (var line : items.entrySet())
             if (!orders.reserve(id, line.getKey(), line.getValue()))

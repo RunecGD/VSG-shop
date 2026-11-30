@@ -9,7 +9,7 @@ import static shop.vsg.Models.*;
 class OrderRepository {
     private final JdbcTemplate db;
     OrderRepository(JdbcTemplate db) { this.db=db; }
-    private static final String COLUMNS="id,created_at AS \"createdAt\",status,total,name,phone,comment";
+    private static final String COLUMNS="id,created_at AS \"createdAt\",status,total,name,comment";
     private List<Map<String,Object>> withItems(List<Map<String,Object>> orders) {
         if(orders.isEmpty()) return orders;
         Map<Long,List<Map<String,Object>>> grouped=new HashMap<>();
@@ -36,8 +36,8 @@ class OrderRepository {
             db.queryForList("SELECT "+COLUMNS+" FROM purchase WHERE id=? AND buyer=?",id,buyer);
         return withItems(rows).stream().findFirst().orElse(null);
     }
-    Long insert(Member m,UUID key,String phone,String comment) {
-        return db.queryForList("INSERT INTO purchase(buyer,request_id,name,phone,comment) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id",Long.class,m.id(),key,m.name(),phone,comment).stream().findFirst().orElse(null);
+    Long insert(Member m,UUID key,String comment) {
+        return db.queryForList("INSERT INTO purchase(buyer,request_id,name,comment) VALUES(?,?,?,?) ON CONFLICT DO NOTHING RETURNING id",Long.class,m.id(),key,m.name(),comment).stream().findFirst().orElse(null);
     }
     long previous(long buyer,UUID key) {
         return db.queryForObject("SELECT id FROM purchase WHERE buyer=? AND request_id=?",Long.class,buyer,key);

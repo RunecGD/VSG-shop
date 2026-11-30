@@ -187,13 +187,13 @@
     if(!user)return go('login',{next:'checkout'});
     const key='vsg-checkout-'+user.id;
     const draft=read(key,{});
-    show('Оформление заказа','<form id="checkout"><p class="small">Продавец получит заказ и сможет связаться с вами по указанному номеру.</p><label>Телефон для связи<input type="tel" name="phone" autocomplete="tel" required minlength="6" maxlength="32" value="'+esc(draft.phone||'')+'"></label><label>Комментарий к заказу<textarea name="comment" maxlength="500" rows="2">'+esc(draft.comment||'')+'</textarea></label><label class="check"><input type="checkbox" required>Мне исполнилось 18 лет</label>'+errorBox+'<button class="primary">Оформить заказ · '+money(Object.entries(cart).reduce((s,[id,q])=>s+(productById(id)?.price||0)*q,0))+'</button></form>');
+    show('Оформление заказа','<form id="checkout"><label>Комментарий к заказу<textarea name="comment" maxlength="1000" rows="2">'+esc(draft.comment||'')+'</textarea></label><label class="check"><input type="checkbox" required>Мне исполнилось 18 лет</label>'+errorBox+'<button class="primary">Оформить заказ · '+money(Object.entries(cart).reduce((s,[id,q])=>s+(productById(id)?.price||0)*q,0))+'</button></form>');
     $('#checkout').onsubmit=async e=>{
       e.preventDefault();if(checkoutBusy)return;
       const form=e.currentTarget, btn=form.querySelector('button'), fields=Object.fromEntries(new FormData(form));
       const items=Object.entries(cart).map(([id,quantity])=>({productId:Number(id),quantity}));
-      const signature=JSON.stringify([items,fields.phone,fields.comment]);
-      const stored=read(key,{}),requestId=stored.signature===signature?stored.requestId:crypto.randomUUID();
+      const signature=JSON.stringify([items,fields.comment]);
+      const stored=read(key,{}),requestId=(stored.signature===signature || (stored.phone && stored.signature===JSON.stringify([items,stored.phone,fields.comment])))?stored.requestId:crypto.randomUUID();
       write(key,{...fields,signature,requestId});checkoutBusy=true;btn.disabled=true;
       try{const order=await api('orders','POST',{items,...fields,requestId});
         cart={};write('vsg-cart',cart);write(key,{});count();

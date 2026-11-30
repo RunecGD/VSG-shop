@@ -49,7 +49,7 @@ class TelegramLoginController {
         }
         try {
             var profile = telegram.exchange(code, attempt);
-            accounts.telegramLogin(profile.subject(), profile.name(), profile.username(), request);
+            accounts.telegramLogin(profile.subject(), profile.name(), profile.username(), profile.telegramId(), request);
             return redirect("/?page=" + attempt.next());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();

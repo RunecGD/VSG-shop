@@ -159,7 +159,7 @@
           const top = el("div",null,"row");
           top.append(el("h3","Заказ №" + o.id),el("strong",labels[o.status] || o.status,"badge"));
           const date = new Date(o.createdAt).toLocaleString("ru-RU");
-          card.append(top,el("small",date),el("p",o.name + " · " + o.phone));
+          card.append(top,el("small",date),el("p",o.name));
           if (o.comment) card.append(el("p",o.comment,"muted"));
           const items = el("ul");
           o.items.forEach(i=>items.append(el("li",i.name+" × "+i.quantity+" · "+money(i.price*i.quantity))));

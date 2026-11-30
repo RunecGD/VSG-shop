@@ -1,9 +1,13 @@
 package shop.vsg;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.*;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.slf4j.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,6 +17,9 @@ import org.springframework.stereotype.Component;
 @Component
 class Notifications {
     private static final Logger log=LoggerFactory.getLogger(Notifications.class);
+    private static final int TELEGRAM_TEXT_LIMIT = 4096;
+    private static final DateTimeFormatter ORDER_TIME = DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm:ss")
+        .withZone(ZoneId.of("Europe/Minsk"));
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -47,8 +54,7 @@ class Notifications {
                 if(targets.isEmpty()) continue;
                 var target=targets.getFirst();
                 long orderId=(Long)job.get("purchase_id");
-                var order=db.queryForMap("SELECT total,status FROM purchase WHERE id=?",orderId);
-                String msg="VSG · Поступил заказ №"+orderId+" на "+order.get("total")+" BYN. Откройте заказы в кабинете администратора.";
+                String msg=orderMessage(orderId);
                 String destination=(String)target.get("destination");
                 var request=HttpRequest.newBuilder(URI.create("https://api.telegram.org/bot"+setting("TELEGRAM_BOT_TOKEN")+"/sendMessage"));
                 var body=Map.of("chat_id",destination,"text",msg);
@@ -68,6 +74,57 @@ class Notifications {
                 if(e instanceof InterruptedException) { Thread.currentThread().interrupt(); return; }
             }
         }
+    }
+
+    String orderMessage(long orderId) {
+        var order=db.queryForMap("""
+            SELECT p.name,p.comment,p.total,p.created_at,p.status,m.telegram_id,m.telegram_username
+            FROM purchase p JOIN member m ON m.id=p.buyer WHERE p.id=?
+            """,orderId);
+        var items=db.queryForList("""
+            SELECT name,quantity,price*quantity AS subtotal
+            FROM purchase_item WHERE purchase_id=? ORDER BY product_id
+            """,orderId);
+        String username=Objects.toString(order.get("telegram_username"),"");
+        String buyer=username.isEmpty() ? "без @username" : "@"+username;
+        if(order.get("telegram_id")!=null) buyer+=" (ID: "+order.get("telegram_id")+")";
+        String status=switch((String)order.get("status")) {
+            case "NEW" -> "В ожидании";
+            case "CONFIRMED" -> "Подтверждён";
+            case "PAID" -> "Выдан и оплачен";
+            case "DEBT" -> "Выдан в долг";
+            case "CANCELLED" -> "Отменён";
+            case "DONE" -> "Выдан (архив)";
+            default -> (String)order.get("status");
+        };
+        String header="""
+            🔔 НОВЫЙ ЗАКАЗ #ORD-%d
+
+            👤 Пользователь: %s
+            Имя: %s
+            💬 Комментарий: %s
+            💰 Тип оплаты: Наличные
+            📊 Статус: %s
+
+            🛒 Товары:
+            """.formatted(orderId,buyer,order.get("name"),order.get("comment"),status);
+        String footer="\n💰 ИТОГО: "+money(order.get("total"))+
+            "\n\n🕐 Время заказа: "+ORDER_TIME.format(((Timestamp)order.get("created_at")).toInstant());
+        String omitted="… Остальные позиции в кабинете администратора.\n";
+        var message=new StringBuilder(header);
+        for(var item:items) {
+            String line="- "+item.get("name")+" x"+item.get("quantity")+" = "+money(item.get("subtotal"))+"\n";
+            if(message.length()+line.length()+footer.length()+omitted.length()>TELEGRAM_TEXT_LIMIT) {
+                message.append(omitted);
+                break;
+            }
+            message.append(line);
+        }
+        return message.append(footer).toString();
+    }
+
+    private static String money(Object value) {
+        return ((BigDecimal)value).toPlainString()+" BYN";
     }
 
     private static String setting(String name) {

@@ -16,14 +16,15 @@ class AccountRepository {
     Map<String,Object> credentials(String email) {
         return db.queryForList("SELECT id,hash FROM member WHERE email=? AND role='ADMIN' AND hash IS NOT NULL",email).stream().findFirst().orElse(null);
     }
-    long upsertTelegram(String subject,String name,String username) {
+    long upsertTelegram(String subject,String name,String username,Long telegramId) {
         return db.queryForObject("""
-            INSERT INTO member(telegram_subject,name,telegram_username,role)
-            VALUES(?,?,?,'CUSTOMER')
+            INSERT INTO member(telegram_subject,name,telegram_username,telegram_id,role)
+            VALUES(?,?,?,?,'CUSTOMER')
             ON CONFLICT (telegram_subject) DO UPDATE
-            SET name=excluded.name,telegram_username=excluded.telegram_username
+            SET name=excluded.name,telegram_username=excluded.telegram_username,
+                telegram_id=coalesce(excluded.telegram_id,member.telegram_id)
             RETURNING id
-            """,Long.class,subject,name,username);
+            """,Long.class,subject,name,username,telegramId);
     }
     Slice<Map<String,Object>> users(Window window,String search) {
         String pattern="%"+search+"%";
