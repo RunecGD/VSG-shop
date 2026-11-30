@@ -74,7 +74,7 @@
     return '<div class="visual" aria-hidden="true" style="--metal:'+color+'"><div class="device '+type+'"><div class="tip"></div><div class="shell"><div class="display"></div><b>VSG</b></div></div>'+remotePhoto+'</div>';
   }
   function stock(p){
-    if(!['ADMIN','SELLER'].includes(user?.role)||!Number.isFinite(p.stock)) return '';
+    if(user?.role!=='ADMIN'||!Number.isFinite(p.stock)) return '';
     return '<span class="staff-stock">Остаток '+esc(p.stock)+' шт.</span>';
   }
   function attributes(p) {
@@ -143,7 +143,7 @@
     const error=telegramError==='unavailable'?'Вход через Telegram пока недоступен.':
       telegramError==='failed'?'Не удалось войти через Telegram. Попробуйте ещё раз.':'';
     show('Вход', '<div class="panelstack"><a class="primary" href="/api/auth/telegram?'+keepNext+'">Войти через Telegram</a>'+
-      '<div class="error" role="alert">'+esc(error)+'</div><details><summary>Вход для сотрудников</summary>'+
+      '<div class="error" role="alert">'+esc(error)+'</div><details><summary>Вход для администратора</summary>'+
       '<form id="authform"><label>Электронная почта<input type="email" name="email" required maxlength="254" autocomplete="username"></label>'+
       '<label>Пароль<input name="password" type="password" required autocomplete="current-password"></label>'+
       '<div class="error" role="alert"></div><button class="primary">Войти</button></form></details></div>');
@@ -154,7 +154,7 @@
   }
   function account(){
     if(!user) return go('login',{next:'account'});
-    show('Личный кабинет','<div class="panelstack"><div><b>'+esc(user.name)+'</b><p class="small">'+esc(user.telegramUsername?'@'+user.telegramUsername:user.email)+'</p></div><button class="primary" id="myorders">История заказов</button>'+(user.role==='ADMIN'||user.role==='SELLER'?'<button class="outline" id="staffopen">Управление магазином</button>':'')+'<button class="outline" id="signout">Выйти</button>'+errorBox+'</div>');
+    show('Личный кабинет','<div class="panelstack"><div><b>'+esc(user.name)+'</b><p class="small">'+esc(user.telegramUsername?'@'+user.telegramUsername:user.email)+'</p></div><button class="primary" id="myorders">История заказов</button>'+(user.role==='ADMIN'?'<button class="outline" id="staffopen">Управление магазином</button>':'')+'<button class="outline" id="signout">Выйти</button>'+errorBox+'</div>');
     $('#myorders').onclick=()=>go('orders');if($('#staffopen'))$('#staffopen').onclick=()=>go('staff');
     $('#signout').onclick=async()=>{try{await api('logout','POST');updateUser(null);location.replace('/');}catch(e){err(e.message);}};
   }

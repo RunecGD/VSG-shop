@@ -65,15 +65,14 @@ class AccountService {
         var old=accounts.lockedUser(id);
         if(old==null) throw fail(HttpStatus.NOT_FOUND,"Пользователь не найден.");
         String role=Objects.requireNonNullElse(change.role(),(String)old.get("role"));
-        check(Set.of("CUSTOMER","ADMIN","SELLER").contains(role),"Проверьте роль.");
+        check(Set.of("CUSTOMER","ADMIN").contains(role),"Проверьте роль.");
         boolean blocked=Objects.requireNonNullElse(change.blocked(),(Boolean)old.get("blocked"));
         if(id==actor.id() && (blocked || !role.equals("ADMIN"))) throw fail(HttpStatus.CONFLICT,"Нельзя заблокировать себя или снять свою роль администратора.");
         String dest=null;
-        if(role.equals("SELLER") && blocked && change.destination()==null && !"TELEGRAM".equals(old.get("channel"))) {
-            dest=null;
-        } else if(role.equals("SELLER")) {
+        if(role.equals("ADMIN")) {
             dest=change.destination()==null ? (String)old.get("destination") : change.destination().strip();
-            check(dest!=null && dest.matches("-?[1-9][0-9]{0,18}"),"Укажите числовой chat_id Telegram.");
+            if(dest!=null && dest.isEmpty()) dest=null;
+            check(dest==null || dest.matches("-?[1-9][0-9]{0,18}"),"Укажите числовой chat_id Telegram.");
         }
         return accounts.update(id,role,dest,blocked);
     }

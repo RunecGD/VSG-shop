@@ -262,29 +262,28 @@
       main.append(list);
       for (const u of rows) {
         const details = el("details");
-        const roles = [["CUSTOMER","Покупатель"],["SELLER","Продавец"],["ADMIN","Администратор"]];
+        const roles = [["CUSTOMER","Покупатель"],["ADMIN","Администратор"]];
         const summary = el("summary",u.name+(u.telegram_username?" · @"+u.telegram_username:u.email?" · "+u.email:"")+" · "+Object.fromEntries(roles)[u.role]);
         if (u.blocked) summary.append(el("span"," · Заблокирован","blocked"));
         details.append(summary); list.append(details);
-        if (String(u.id) === String(account.id)) {
-          details.append(el("p","Это ваша учётная запись администратора.","muted"));
-          continue;
-        }
+        const ownAccount = String(u.id) === String(account.id);
         const form = el("form");details.append(form);
-        const role = field(form,"Роль",u.role,{choices:roles});
-        const destination = field(form,"Telegram chat_id продавца",u.destination,{required:false,pattern:"-?[0-9]+",placeholder:"Числовой chat_id"});
-        const hint = el("p","Продавец должен открыть бота и нажать «Старт». Введите числовой идентификатор чата с ботом.","muted");
+        const role = ownAccount ? null : field(form,"Роль",u.role,{choices:roles});
+        const destination = field(form,"Telegram chat_id для уведомлений",u.destination,{required:false,pattern:"-?[0-9]+",placeholder:"Числовой chat_id"});
+        const hint = el("p","Для уведомлений откройте бота магазина и нажмите «Старт». Поле можно оставить пустым.","muted");
         form.append(hint);
         function update() {
-          const seller = role.value === "SELLER";
-          destination.parentElement.hidden = hint.hidden = !seller;
-          destination.disabled = !seller;
-          destination.required = seller;
+          const admin = (role?.value ?? u.role) === "ADMIN";
+          destination.parentElement.hidden = hint.hidden = !admin;
+          destination.disabled = !admin;
         }
-        role.onchange = update; update();
-        submit(form,"Сохранить роль",async () => {
-          await api("admin/users/"+u.id,"PATCH",{role:role.value,destination:role.value==="SELLER"?destination.value.trim():null});
+        if (role) role.onchange = update;
+        update();
+        submit(form,"Сохранить",async () => {
+          const newRole = role?.value ?? u.role;
+          await api("admin/users/"+u.id,"PATCH",{role:newRole,destination:newRole==="ADMIN"?destination.value.trim():null});
         });
+        if (ownAccount) continue;
         const access = button(u.blocked ? "Разблокировать" : "Заблокировать",async () => {
           if (!u.blocked && !access.dataset.confirmed) {
             access.dataset.confirmed="1";
@@ -326,10 +325,9 @@
     try {
       const user = knownUser || await api("me");
       account=user;
-      if (!user || !["SELLER","ADMIN"].includes(user.role)) throw new Error("Для рабочего кабинета нужна учётная запись сотрудника.");
-      title.textContent = user.role === "ADMIN" ? "Кабинет администратора" : "Кабинет продавца";
-      const accessible = user.role === "ADMIN" ? Object.keys(pages) : ["orders"];
-      accessible.forEach(k => {
+      if (user?.role !== "ADMIN") throw new Error("Для рабочего кабинета нужна учётная запись администратора.");
+      title.textContent = "Кабинет администратора";
+      Object.keys(pages).forEach(k => {
         const btn = button(pages[k],() => {current=k;load()});
         btn.dataset.tab=k;nav.append(btn);
       });

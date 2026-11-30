@@ -13,7 +13,7 @@ final class Models {
     record Product(String name,String category,String description,BigDecimal price,Integer stock,String color,String photo,
                    String brand,String flavor,BigDecimal strength,Integer availability,String imageUrl) {}
     record Member(long id,String name,String email,String role,String telegramUsername) {
-        boolean staff() { return role.equals("ADMIN") || role.equals("SELLER"); }
+        boolean staff() { return role.equals("ADMIN"); }
     }
     record Slice<T>(List<T> items,long total,int page,int size) {}
     record CatalogSlice<T>(List<T> items,boolean hasNext,int page,int size) {}

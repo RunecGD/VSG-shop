@@ -21,13 +21,13 @@ class Notifications {
 
     @Scheduled(fixedDelay=10000,initialDelay=10000)
     public void deliver() {
-        // Pick up new orders placed while no seller was assigned.
+        // Pick up new orders placed while no administrator had notifications configured.
         db.update("""
             INSERT INTO notice(purchase_id,recipient)
             SELECT p.id,m.id FROM purchase p CROSS JOIN member m
-            WHERE p.status='NEW' AND m.role='SELLER' AND NOT m.blocked AND m.channel='TELEGRAM'
+            WHERE p.status='NEW' AND m.role='ADMIN' AND NOT m.blocked AND m.channel='TELEGRAM' AND m.destination IS NOT NULL
               AND NOT EXISTS(SELECT 1 FROM notice n LEFT JOIN member r ON r.id=n.recipient
-                             WHERE n.purchase_id=p.id AND (n.delivered_at IS NOT NULL OR (r.role='SELLER' AND NOT r.blocked AND r.channel='TELEGRAM')))
+                             WHERE n.purchase_id=p.id AND (n.delivered_at IS NOT NULL OR (r.role='ADMIN' AND NOT r.blocked AND r.channel='TELEGRAM' AND r.destination IS NOT NULL)))
             ON CONFLICT DO NOTHING
             """);
         for(int n=0;n<10;n++) {
@@ -35,7 +35,7 @@ class Notifications {
             var jobs=db.queryForList("""
                 UPDATE notice SET attempts=attempts+1,available_at=now()+interval '90 seconds'
                 WHERE id=(SELECT n.id FROM notice n JOIN member m ON m.id=n.recipient
-                    WHERE n.delivered_at IS NULL AND n.available_at<=now() AND m.role='SELLER' AND NOT m.blocked AND m.channel='TELEGRAM'
+                    WHERE n.delivered_at IS NULL AND n.available_at<=now() AND m.role='ADMIN' AND NOT m.blocked AND m.channel='TELEGRAM' AND m.destination IS NOT NULL
                     ORDER BY n.available_at,n.id LIMIT 1 FOR UPDATE OF n SKIP LOCKED)
                 RETURNING id,recipient,purchase_id,attempts
                 """);
@@ -43,12 +43,12 @@ class Notifications {
             var job=jobs.getFirst();
             long id=(Long)job.get("id");
             try {
-                var targets=db.queryForList("SELECT destination FROM member WHERE id=? AND role='SELLER' AND NOT blocked AND channel='TELEGRAM'",job.get("recipient"));
+                var targets=db.queryForList("SELECT destination FROM member WHERE id=? AND role='ADMIN' AND NOT blocked AND channel='TELEGRAM' AND destination IS NOT NULL",job.get("recipient"));
                 if(targets.isEmpty()) continue;
                 var target=targets.getFirst();
                 long orderId=(Long)job.get("purchase_id");
                 var order=db.queryForMap("SELECT total,status FROM purchase WHERE id=?",orderId);
-                String msg="VSG · Поступил заказ №"+orderId+" на "+order.get("total")+" BYN. Откройте заказы в кабинете продавца.";
+                String msg="VSG · Поступил заказ №"+orderId+" на "+order.get("total")+" BYN. Откройте заказы в кабинете администратора.";
                 String destination=(String)target.get("destination");
                 var request=HttpRequest.newBuilder(URI.create("https://api.telegram.org/bot"+setting("TELEGRAM_BOT_TOKEN")+"/sendMessage"));
                 var body=Map.of("chat_id",destination,"text",msg);

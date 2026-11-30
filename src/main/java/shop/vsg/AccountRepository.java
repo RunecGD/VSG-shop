@@ -14,7 +14,7 @@ class AccountRepository {
         return db.queryForList("SELECT id,name,email,role,blocked,session_version,telegram_subject,telegram_username FROM member WHERE id=?",id).stream().findFirst().orElse(null);
     }
     Map<String,Object> credentials(String email) {
-        return db.queryForList("SELECT id,hash FROM member WHERE email=? AND role IN ('ADMIN','SELLER') AND hash IS NOT NULL",email).stream().findFirst().orElse(null);
+        return db.queryForList("SELECT id,hash FROM member WHERE email=? AND role='ADMIN' AND hash IS NOT NULL",email).stream().findFirst().orElse(null);
     }
     long upsertTelegram(String subject,String name,String username) {
         return db.queryForObject("""

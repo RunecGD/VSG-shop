@@ -38,19 +38,19 @@ class OrderController {
     @GetMapping("/staff/orders")
     Slice<Map<String, Object>> staff(HttpServletRequest req, @RequestParam(defaultValue = "0") int page,
                                      @RequestParam(defaultValue = "24") int size, @RequestParam(defaultValue = "") String status) {
-        accounts.require(req, "ADMIN", "SELLER");
+        accounts.require(req, "ADMIN");
         return orders.list(null, status, new Window(page, size));
     }
 
     @GetMapping("/staff/orders/{id}")
     Map<String, Object> staffDetail(@PathVariable long id, HttpServletRequest req) {
-        accounts.require(req, "ADMIN", "SELLER");
+        accounts.require(req, "ADMIN");
         return orders.one(id, null);
     }
 
     @PatchMapping("/staff/orders/{id}")
     Map<String, Object> change(@PathVariable long id, @RequestBody Status s, HttpServletRequest req) {
-        accounts.require(req, "ADMIN", "SELLER");
+        accounts.require(req, "ADMIN");
         return orders.change(id, s.status());
     }
 }

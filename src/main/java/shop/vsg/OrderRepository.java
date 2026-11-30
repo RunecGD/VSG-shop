@@ -51,7 +51,7 @@ class OrderRepository {
     }
     void finalizeOrder(long order) {
         db.update("UPDATE purchase SET total=(SELECT SUM(price*quantity) FROM purchase_item WHERE purchase_id=?) WHERE id=?",order,order);
-        db.update("INSERT INTO notice(purchase_id,recipient) SELECT ?,id FROM member WHERE role='SELLER' AND NOT blocked AND channel='TELEGRAM' AND destination IS NOT NULL",order);
+        db.update("INSERT INTO notice(purchase_id,recipient) SELECT ?,id FROM member WHERE role='ADMIN' AND NOT blocked AND channel='TELEGRAM' AND destination IS NOT NULL",order);
     }
     String lockStatus(long id) {
         return db.queryForList("SELECT status FROM purchase WHERE id=? FOR UPDATE",String.class,id).stream().findFirst().orElse(null);
