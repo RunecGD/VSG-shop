@@ -11,7 +11,7 @@
   });
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const money = n => new Intl.NumberFormat('ru-BY',{style:'currency',currency:'BYN',maximumFractionDigits:2,minimumFractionDigits:0}).format(n);
-  const statuses = {NEW:'Новый',CONFIRMED:'Подтверждён',PAID:'Выдан и оплачен',DEBT:'Выдан в долг',CANCELLED:'Отменён',READY:'Готов к выдаче',DONE:'Получен'};
+  const statuses = {NEW:'В обработке',CONFIRMED:'В обработке',PAID:'Выдан и оплачен',DEBT:'Выдан в долг',CANCELLED:'Отменён',READY:'Готов к выдаче',DONE:'Получен'};
   const itemsById = new Map();
   let user = null, toastTimer, checkoutBusy = false, catalogSequence = 0, brandSequence = 0, searchTimer;
   function read(key, fallback) {
@@ -35,7 +35,10 @@
   function toast(message) {$('#notice').textContent=message;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#notice').textContent='',2600);}
   const params = new URLSearchParams(location.search);
   const page = params.get('page');
-  let activeCategory=params.get('category')||'', activeBrand=params.get('brand')||'';
+  const defaultCategory='Жидкости';
+  let activeCategory=params.get('category')??defaultCategory, activeBrand=params.get('brand')||'';
+  let activeStrength=activeCategory===defaultCategory?params.get('strength')||'':'';
+  let strengthSequence=0;
   let slice=Math.max(0,Math.min(1000000,Number.parseInt(params.get('p'),10)||0));
   const pageSize = 24;
   function go(name, extra = {}) {
@@ -97,13 +100,27 @@
     el.innerHTML='<option value="">Все бренды</option>'+arr.map(b=>'<option value="'+esc(b)+'">'+esc(b)+'</option>').join('');
     el.value=activeBrand;$('#brand-filter').hidden=arr.length===0;
   }
+  async function strengths(){
+    const seq=++strengthSequence;
+    const label=$('#strength-filter'), select=$('#strength-select');
+    label.hidden=activeCategory!==defaultCategory;
+    if(label.hidden)return;
+    const values=await api('strengths?'+new URLSearchParams({category:activeCategory}));
+    if(seq!==strengthSequence)return;
+    select.replaceChildren(new Option('Любая крепость',''),...values.map(n=>new Option(String(n).replace('.',','),String(n))));
+    if(activeStrength&&!values.some(n=>String(n)===activeStrength)){
+      select.add(new Option(activeStrength.replace('.',','),activeStrength));
+    }
+    select.value=activeStrength;
+  }
   async function categories(){
     const arr=await api('categories');
-    $('#filters').innerHTML=['',...arr].map(c=>'<button data-filter="'+esc(c)+'" aria-pressed="'+(activeCategory===c)+'">'+esc(c||'Все категории')+'</button>').join('');
+    $('#filters').innerHTML=['',defaultCategory,...arr.filter(c=>c!==defaultCategory)].map(c=>'<button data-filter="'+esc(c)+'" aria-pressed="'+(activeCategory===c)+'">'+esc(c||'Все категории')+'</button>').join('');
   }
   function queryState(){
     const q=new URLSearchParams();
-    for(const [key,value] of Object.entries({category:activeCategory,brand:activeBrand,q:$('#search').value.trim(),sort:$('#sort').value==='new'?'':$('#sort').value,p:slice||''}))if(value)q.set(key,value);
+    for(const [key,value] of Object.entries({category:activeCategory===defaultCategory?'':activeCategory,brand:activeBrand,strength:activeStrength,q:$('#search').value.trim(),sort:$('#sort').value==='new'?'':$('#sort').value,p:slice||''}))if(value)q.set(key,value);
+    if(activeCategory==='')q.set('category','');
     history.replaceState(null,'',q.size?'/?'+q:'/');
   }
   function renderProducts(list){
@@ -116,6 +133,7 @@
   async function loadProducts(){
     const seq=++catalogSequence;
     const q=new URLSearchParams({page:slice,size:pageSize,q:$('#search').value.trim(),category:activeCategory,brand:activeBrand,sort:$('#sort').value});
+    if(activeStrength)q.set('strength',activeStrength);
     $('#catalog-status').textContent='Загрузка…';$('#category-title').textContent=activeCategory||'Все товары';
     $('#products').setAttribute('aria-busy','true');$('#pagination').replaceChildren();queryState();
     try{
@@ -141,6 +159,7 @@
     const keepNext=new URLSearchParams({next});
     const telegramError=params.get('telegram');
     const error=telegramError==='unavailable'?'Вход через Telegram пока недоступен.':
+      telegramError==='expired'?'Сессия входа истекла или открылась в другом браузере. Начните вход заново.':
       telegramError==='failed'?'Не удалось войти через Telegram. Попробуйте ещё раз.':'';
     show('Вход', '<div class="panelstack"><a class="primary" href="/api/auth/telegram?'+keepNext+'">Войти через Telegram</a>'+
       '<div class="error" role="alert">'+esc(error)+'</div><details><summary>Вход для администратора</summary>'+
@@ -163,7 +182,7 @@
     const data=await api('orders?'+new URLSearchParams({page:slice,size:12}));
     const last=Math.max(0,Math.ceil(data.total/12)-1);
     if(slice>last){slice=last;return historyView();}
-    const orderRows = data.items.map(o=>'<a class="orderrow line" href="/?page=order&amp;id='+Number(o.id)+'"><div><b>Заказ №'+esc(o.id)+'</b><small>'+esc(new Date(o.createdAt).toLocaleDateString('ru-BY'))+'</small></div><div class="order-summary"><span class="order-status">'+esc(statuses[o.status]||o.status)+'</span><b>'+money(o.total)+'</b></div></a>').join('');
+    const orderRows = data.items.map(o=>'<a class="orderrow line" data-order-status="'+esc(o.status)+'" href="/?page=order&amp;id='+Number(o.id)+'"><div><b>Заказ №'+esc(o.id)+'</b><small>'+esc(new Date(o.createdAt).toLocaleDateString('ru-BY'))+'</small></div><div class="order-summary"><span class="order-status">'+esc(statuses[o.status]||o.status)+'</span><b>'+money(o.total)+'</b></div></a>').join('');
     show('Мои заказы',data.total?'<div class="panelstack">'+orderRows+'</div><div class="pagination">'+pageControls(slice,data.total,12)+'</div>':'<p>У вас пока нет заказов.</p><a class="primary" href="/">Перейти в каталог</a>');
   }
   async function orderView(){
@@ -206,7 +225,7 @@
   }, true);
   document.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
-    if(b.hasAttribute('data-filter')){activeCategory=b.dataset.filter;activeBrand='';slice=0;$('#filters').querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));brands().catch(e=>toast(e.message));loadProducts();}
+    if(b.hasAttribute('data-filter')){activeCategory=b.dataset.filter;activeBrand='';activeStrength='';slice=0;$('#filters').querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));Promise.all([brands(),strengths()]).catch(e=>toast(e.message));loadProducts();}
     if(b.hasAttribute('data-slice')){slice=Number(b.dataset.slice);if(page==='orders')go('orders',{p:slice});else{loadProducts();$('#catalog').scrollIntoView();}}
     if(b.dataset.product)go('product',{id:b.dataset.product});
     if(b.dataset.add){const id=b.dataset.add,n=cart[id]||0;setQuantity(id,n+1);if(cart[id]>n){if(page==='product')go('cart');else toast('Товар добавлен в корзину');}}
@@ -220,6 +239,7 @@
   $('#search').value=params.get('q')||'';
   $('#sort').value=['price_asc','price_desc','name'].includes(params.get('sort'))?params.get('sort'):'new';
   $('#search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{slice=0;loadProducts();},250);};
+  $('#strength-select').onchange=event=>{activeStrength=event.target.value;slice=0;loadProducts();};
   $('#brand-select').onchange=event=>{activeBrand=event.target.value;slice=0;loadProducts();};
   $('#sort').onchange=()=>{slice=0;loadProducts();};
   $('#profile').onclick=()=>go(user?'account':'login');
@@ -230,7 +250,7 @@
     if(page) show('Загрузка…','');
     try {
       updateUser(await api('me'));
-      if(!page) return await Promise.all([categories(),brands(),loadProducts()]);
+      if(!page) return await Promise.all([categories(),brands(),strengths(),loadProducts()]);
       if(['cart','checkout'].includes(page)) await loadBasket();
       switch(page) {
         case 'product': return await details(params.get('id'));

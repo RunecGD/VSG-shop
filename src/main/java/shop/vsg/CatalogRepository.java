@@ -1,6 +1,7 @@
 package shop.vsg;
 
 import java.util.*;
+import java.math.BigDecimal;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import static shop.vsg.Models.*;
@@ -22,12 +23,13 @@ class CatalogRepository {
             args.add("%"+query.strip()+"%");
         }
     }
-    CatalogSlice<Map<String,Object>> catalog(Window w,boolean staff,String query,String category,String brand,String sort) {
+    CatalogSlice<Map<String,Object>> catalog(Window w,boolean staff,String query,String category,String brand,BigDecimal strength,String sort) {
         List<Object> args=new ArrayList<>();
         StringBuilder from=new StringBuilder(" FROM product p WHERE "+AVAILABLE);
         addSearch(from,args,query);
         if(!category.isBlank()) { from.append(" AND p.category=?"); args.add(category); }
         if(!brand.isBlank()) { from.append(" AND p.brand=?"); args.add(brand); }
+        if(strength!=null) { from.append(" AND p.strength=?"); args.add(strength); }
         String order=switch(sort) {
             case "price_asc" -> "p.price,p.id";
             case "price_desc" -> "p.price DESC,p.id";
@@ -53,6 +55,10 @@ class CatalogRepository {
         return db.queryForList("SELECT "+fields(staff)+" FROM product p WHERE NOT archived AND id=?",id).stream().findFirst().orElse(null);
     }
     List<String> categories() { return db.queryForList("SELECT DISTINCT category FROM product WHERE "+AVAILABLE+" ORDER BY category",String.class); }
+    List<BigDecimal> strengths(String category) {
+        return db.queryForList("SELECT DISTINCT strength FROM product WHERE "+AVAILABLE+
+            " AND category=? AND strength IS NOT NULL ORDER BY strength",BigDecimal.class,category);
+    }
     List<String> brands(String category) {
         return db.queryForList("SELECT DISTINCT brand FROM product WHERE "+AVAILABLE+" AND nullif(trim(brand),'') IS NOT NULL AND (?='' OR category=?) ORDER BY brand",String.class,category,category);
     }

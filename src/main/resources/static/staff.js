@@ -1,8 +1,7 @@
 (() => {
   "use strict";
-  const labels = {DONE:"Выдан (архив)", NEW:"Новый", CONFIRMED:"Подтверждён", PAID:"Выдан и оплачен", DEBT:"Выдан в долг", CANCELLED:"Отменён"};
+  const labels = {DONE:"Выдан (архив)", CONFIRMED:"В обработке", PAID:"Выдан и оплачен", DEBT:"Выдан в долг", CANCELLED:"Отменён"};
   const transitions = {
-    NEW:[["CONFIRMED","Подтвердить заказ"],["CANCELLED","Отменить"]],
     CONFIRMED:[["PAID","Выдать с оплатой"],["DEBT","Выдать в долг"],["CANCELLED","Отменить"]],
     DEBT:[["PAID","Отметить оплату долга"]]
   };
@@ -74,6 +73,15 @@
     button.primary,button[aria-pressed=true]{background:#ff7758;color:#171716;border-color:transparent;font-weight:650}
     button.danger{color:#ffa38f}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #ff997f;outline-offset:2px}
     .list{display:grid;gap:10px;margin-top:16px}.card,details{padding:15px;background:#202424;border:1px solid #393d3b;border-radius:10px;overflow-wrap:anywhere}
+    .card[data-status="CONFIRMED"],.card[data-status="NEW"]{background:#37301c;border-color:#776234}
+    .card[data-status="PAID"],.card[data-status="DONE"]{background:#1d3828;border-color:#3e7451}
+    .card[data-status="DEBT"]{background:#1d3046;border-color:#3f618c}
+    .card[data-status="CANCELLED"]{background:#412629;border-color:#85494e}
+    .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0 18px}
+    .metrics div{display:grid;gap:4px;padding:10px;border:1px solid #393d3b;border-radius:8px}
+    .cleanup-list{display:grid;gap:8px;max-height:55vh;overflow:auto;margin:12px 0}
+    .cleanup-list label{display:flex;align-items:center;gap:8px}
+    .cleanup-list input{width:auto}
     .card>*+*,details[open]>form{margin-top:10px}summary{cursor:pointer;font-weight:600}summary span{font-weight:400;color:#babfb9}
     form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;align-items:end}
     form p,form .actions{grid-column:1/-1}label{display:grid;gap:5px;font-size:14px;color:#d3d6d0}
@@ -144,10 +152,67 @@
         finally {action.disabled = false}
       });
     }
-    function orders(rows) {
+    async function showCleanup() {
+      const seq = ++request;
+      notify("");
+      main.replaceChildren(el("p","Загрузка…","muted"));
+      try {
+        const candidates = await api("staff/orders/cleanup");
+        if (seq !== request || !host.isConnected) return;
+        const list = el("div",null,"cleanup-list");
+        const actions = el("div",null,"actions");
+        const selections = new Map();
+        const remove = button("Удалить выбранные",async () => {
+          const ids = [...selections].filter(([,input])=>input.checked).map(([id])=>id);
+          if (!ids.length || !window.confirm("Удалить из истории выбранные заказы ("+ids.length+")?")) return;
+          remove.disabled = true;
+          try {
+            const result = await api("staff/orders/cleanup","POST",ids);
+            if (seq !== request || !host.isConnected) return;
+            await load();
+            notify("Удалено из истории: "+result.removed);
+          } catch (err) {
+            if (seq === request) {notify(err.message);remove.disabled=false;}
+          }
+        },"danger");
+        for (const o of candidates) {
+          const label=el("label");
+          const input=el("input");
+          input.type="checkbox";
+          input.checked=true;
+          input.onchange=()=>{remove.disabled=![...selections.values()].some(entry=>entry.checked);};
+          selections.set(o.id,input);
+          label.append(input,el("span","№"+o.id+" · "+o.name+" · "+(labels[o.status]||o.status)+" · "+money(o.total)+" · "+new Date(o.createdAt).toLocaleDateString("ru-RU")));
+          list.append(label);
+        }
+        actions.append(button("Назад",load));
+        if (candidates.length) actions.append(remove);
+        main.replaceChildren(el("h2","Очистка истории"),el("p",candidates.length
+          ?"Заказы старше 30 дней отмечены. Снимите отметки с заказов, которые нужно оставить или ещё обработать."
+          :"Заказов старше 30 дней нет.","muted"),list,actions);
+      } catch(err) {
+        if(seq!==request) return;
+        notify(err.message);
+        main.replaceChildren(button("Назад",load));
+      }
+    }
+    function orders(rows,statistics) {
+      main.append(el("h2","Статистика за текущий месяц"));
+      const metrics=el("div",null,"metrics");
+      for (const [label,value] of [
+        ["Выручка",money(statistics.revenue)],["Сумма подтверждённых заказов",money(statistics.confirmedTotal)],
+        ["Средний чек",money(statistics.averageCheck)],["Клиенты",statistics.customers],
+        ["Продано единиц",statistics.units],["Подтверждённые заказы",statistics.confirmedOrders]
+      ]) {
+        const metric=el("div");
+        metric.append(el("span",label,"muted"),el("strong",String(value)));
+        metrics.append(metric);
+      }
+      main.append(metrics);
       const row = el("div",null,"row");
       row.append(el("h2","Заказы"));
       const filter = field(row,"Статус",orderFilter,{choices:[["ALL","Все статусы"],...Object.entries(labels)]});
+      row.append(button("Очистить",showCleanup));
       main.append(row);
       const list = el("div",null,"list");
       main.append(list);
@@ -156,6 +221,7 @@
         list.replaceChildren();
         rows.forEach(o => {
           const card = el("article",null,"card");
+          card.dataset.status=o.status;
           const top = el("div",null,"row");
           top.append(el("h3","Заказ №" + o.id),el("strong",labels[o.status] || o.status,"badge"));
           const date = new Date(o.createdAt).toLocaleString("ru-RU");
@@ -310,12 +376,15 @@
         if (tab === "orders" && orderFilter !== "ALL") params.set("status",orderFilter);
         if (tab === "products" && productQuery) params.set("q",productQuery);
         if (tab === "users" && userQuery) params.set("q",userQuery);
-        const data = await api(path+"?"+params);
+        const [data,statistics] = await Promise.all([
+          api(path+"?"+params),
+          tab==="orders"?api("staff/orders/statistics"):null
+        ]);
         if (seq !== request || !host.isConnected) return;
         main.replaceChildren();
         const lastPage = Math.max(0,Math.ceil(data.total/pageSize)-1);
         if (pageIndex[tab] > lastPage) {pageIndex[tab]=lastPage;return load()}
-        ({orders,products,users})[tab](data.items);
+        ({orders,products,users})[tab](data.items,statistics);
         paging(data.total);
       } catch(err) {
         if (seq !== request) return;

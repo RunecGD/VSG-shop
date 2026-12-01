@@ -1,0 +1,92 @@
+name: Store health monitor
+
+on:
+  schedule:
+    - cron: '3-53/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      HEALTH_URL: https://vsg-shop.onrender.com/api/health
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_ADMIN_CHAT_IDS: ${{ secrets.TELEGRAM_ADMIN_CHAT_IDS }}
+    steps:
+      - name: Check health and notify administrators
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from http.client import HTTPException
+          from urllib.error import HTTPError
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          http = build_opener(NoRedirect())
+          health_url = os.environ["HEALTH_URL"]
+          token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+          chat_ids = list(dict.fromkeys(re.split(r"[,\s]+", os.environ["TELEGRAM_ADMIN_CHAT_IDS"].strip())))
+          if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
+              raise SystemExit("Set the TELEGRAM_BOT_TOKEN repository secret.")
+          if not all(re.fullmatch(r"-?[1-9][0-9]*", chat_id) for chat_id in chat_ids):
+              raise SystemExit("Set TELEGRAM_ADMIN_CHAT_IDS to a comma-separated list of chat IDs.")
+
+          def check_health():
+              try:
+                  request = Request(health_url, headers={"Accept": "application/json"})
+                  with http.open(request, timeout=60) as response:
+                      status = response.status
+                      body = response.read(4096).decode("utf-8", errors="replace")
+              except HTTPError as error:
+                  with error:
+                      status = error.code
+                      body = error.read(4096).decode("utf-8", errors="replace")
+              except (OSError, HTTPException) as error:
+                  return f"HTTP-ответ не получен ({type(error).__name__})"
+
+              if status == 200:
+                  try:
+                      payload = json.loads(body)
+                  except ValueError:
+                      payload = None
+                  if isinstance(payload, dict) and payload.get("status") == "ok":
+                      return None
+              body = body.strip()
+              excerpt = body[:700] + ("…" if len(body) > 700 else "")
+              return f"HTTP {status}\n{excerpt or 'Пустое тело ответа'}"
+
+          def notify(chat_id, message):
+              request = Request(
+                  f"https://api.telegram.org/bot{token}/sendMessage",
+                  data=json.dumps({"chat_id": chat_id, "text": message}).encode(),
+                  headers={"Content-Type": "application/json"},
+              )
+              try:
+                  with http.open(request, timeout=10) as response:
+                      result = json.load(response)
+                      if isinstance(result, dict) and result.get("ok") is True:
+                          return True
+                  print("Telegram did not confirm delivery.")
+              except HTTPError as error:
+                  print(f"Telegram rejected the alert with HTTP {error.code}.")
+              except (OSError, HTTPException, ValueError):
+                  print("Telegram alert could not be delivered.")
+              return False
+
+          problem = check_health()
+          if problem is None:
+              print("Store health check passed.")
+          else:
+              message = f"⚠️ Магазин VSG недоступен или вернул неверный статус\n{health_url}\n\n{problem}"
+              results = [notify(chat_id, message) for chat_id in chat_ids]
+              print(f"Alerts delivered: {sum(results)}/{len(results)}.")
+              raise SystemExit("Store health check failed.")
+          PY

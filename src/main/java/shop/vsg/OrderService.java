@@ -27,6 +27,16 @@ class OrderService {
         return order;
     }
 
+    Map<String,Object> monthlyStatistics() { return orders.monthlyStatistics(); }
+
+    List<Map<String,Object>> cleanupCandidates() { return orders.cleanupCandidates(); }
+
+    int removeFromHistory(List<Long> ids) {
+        check(ids!=null && !ids.isEmpty() && ids.stream().allMatch(id -> id!=null && id>0),
+            "Выберите заказы для удаления.");
+        return orders.removeFromHistory(ids.toArray(Long[]::new));
+    }
+
     @Transactional
     public Map<String, Object> checkout(Member member, Checkout c) {
         check(c.requestId() != null, "Отсутствует идентификатор заказа.");
@@ -39,7 +49,7 @@ class OrderService {
             check(items.put(i.productId(), i.quantity()) == null, "Повтор позиции в корзине.");
         }
         Long id = orders.insert(member, c.requestId(), comment);
-        if (id == null) return one(orders.previous(member.id(), c.requestId()), member.id());
+        if (id == null) return orders.existingOrder(member.id(), c.requestId());
         for (var line : items.entrySet())
             if (!orders.reserve(id, line.getKey(), line.getValue()))
                 throw fail(HttpStatus.CONFLICT, "Остаток изменился. Обновите корзину.");
@@ -53,8 +63,7 @@ class OrderService {
         if (old == null) throw fail(HttpStatus.NOT_FOUND, "Заказ не найден.");
         if (old.equals(next)) return one(id, null);
         boolean allowed = next != null && switch (old) {
-            case "NEW" -> Set.of("CONFIRMED", "CANCELLED").contains(next);
-            case "CONFIRMED" -> Set.of("PAID", "DEBT", "CANCELLED").contains(next);
+            case "NEW", "CONFIRMED" -> Set.of("PAID", "DEBT", "CANCELLED").contains(next);
             case "DEBT" -> "PAID".equals(next);
             default -> false;
         };

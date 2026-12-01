@@ -111,3 +111,11 @@ form textarea{resize:vertical}
  .card .buyrow{flex-wrap:wrap}.bag span{display:none}.add{width:35px;height:35px}.productbrand{font-size:11px}.hero p{max-width:230px}footer{margin-top:32px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+.orderrow[data-order-status]{padding-inline:10px;border-radius:8px}
+.orderrow[data-order-status=CONFIRMED],.orderrow[data-order-status=NEW]{background:#fff4ce}
+.orderrow[data-order-status=PAID],.orderrow[data-order-status=DONE]{background:#e5f5e9}
+.orderrow[data-order-status=DEBT]{background:#e6f0ff}
+.orderrow[data-order-status=CANCELLED]{background:#fce5e5}
+
+@media(min-width:721px){.toolbar:has(#strength-filter:not([hidden])):has(#brand-filter:not([hidden])){grid-template-columns:minmax(200px,1fr) repeat(3,auto)}}

@@ -3,6 +3,7 @@ package shop.vsg;
 import jakarta.servlet.http.*;
 
 import java.util.Map;
+import java.util.List;
 
 import org.springframework.web.bind.annotation.*;
 
@@ -40,6 +41,24 @@ class OrderController {
                                      @RequestParam(defaultValue = "24") int size, @RequestParam(defaultValue = "") String status) {
         accounts.require(req, "ADMIN");
         return orders.list(null, status, new Window(page, size));
+    }
+
+    @GetMapping("/staff/orders/statistics")
+    Map<String,Object> statistics(HttpServletRequest req) {
+        accounts.require(req, "ADMIN");
+        return orders.monthlyStatistics();
+    }
+
+    @GetMapping("/staff/orders/cleanup")
+    List<Map<String,Object>> cleanupCandidates(HttpServletRequest req) {
+        accounts.require(req, "ADMIN");
+        return orders.cleanupCandidates();
+    }
+
+    @PostMapping("/staff/orders/cleanup")
+    Map<String,Integer> cleanup(@RequestBody List<Long> ids,HttpServletRequest req) {
+        accounts.require(req, "ADMIN");
+        return Map.of("removed",orders.removeFromHistory(ids));
     }
 
     @GetMapping("/staff/orders/{id}")

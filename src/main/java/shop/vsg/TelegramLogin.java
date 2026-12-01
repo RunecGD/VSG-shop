@@ -21,11 +21,15 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 class TelegramLogin {
+    private static final Logger log = LoggerFactory.getLogger(TelegramLogin.class);
+    private static final Duration KEY_CACHE_TTL = Duration.ofMinutes(5);
     private static final String ISSUER = "https://oauth.telegram.org";
     private static final Base64.Encoder BASE64_URL = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder DECODER = Base64.getUrlDecoder();
@@ -35,6 +39,8 @@ class TelegramLogin {
     private final String clientId;
     private final String clientSecret;
     private final String redirectUri;
+    private JsonNode cachedKeys;
+    private Instant keysExpireAt = Instant.EPOCH;
 
     TelegramLogin(ObjectMapper json,
                   @Value("${TELEGRAM_LOGIN_CLIENT_ID:}") String clientId,
@@ -80,26 +86,46 @@ class TelegramLogin {
             .POST(HttpRequest.BodyPublishers.ofString(form(Map.of(
                 "grant_type", "authorization_code", "code", code, "client_id", clientId,
                 "redirect_uri", redirectUri, "code_verifier", attempt.verifier())))).build();
-        String token = fetchJson(request).path("id_token").asText();
-        var keysRequest = HttpRequest.newBuilder(URI.create(ISSUER + "/.well-known/jwks.json"))
-            .timeout(Duration.ofSeconds(10)).build();
-        return verify(token, fetchJson(keysRequest).path("keys"), attempt.nonce());
+        String token = fetchJson(request, "token exchange").path("id_token").asText();
+        JsonNode header = tokenHeader(token);
+        return verify(token, signingKeys(header.path("kid").asText()), attempt.nonce());
     }
 
-    Profile verify(String token, JsonNode keys, String nonce) throws IOException, GeneralSecurityException {
+    private synchronized JsonNode signingKeys(String kid) throws IOException, InterruptedException {
+        if (cachedKeys != null && keysExpireAt.isAfter(Instant.now()) && matchingKey(cachedKeys, kid) != null) {
+            return cachedKeys;
+        }
+        var request = HttpRequest.newBuilder(URI.create(ISSUER + "/.well-known/jwks.json"))
+            .timeout(Duration.ofSeconds(10)).build();
+        JsonNode keys = fetchJson(request, "signing keys").path("keys");
+        if (!keys.isArray() || keys.isEmpty()) throw new IOException("Telegram signing key list is empty");
+        cachedKeys = keys;
+        keysExpireAt = Instant.now().plus(KEY_CACHE_TTL);
+        return keys;
+    }
+
+    private JsonNode tokenHeader(String token) throws IOException, GeneralSecurityException {
         String[] parts = token.split("\\.", -1);
         if (parts.length != 3) throw invalidToken();
         JsonNode header = json.readTree(DECODER.decode(parts[0]));
-        if (!"RS256".equals(header.path("alg").asText()) || header.has("crit")) throw invalidToken();
-        String kid = header.path("kid").asText();
-        if (kid.isEmpty()) throw invalidToken();
-        JsonNode key = null;
+        if (header == null || !"RS256".equals(header.path("alg").asText()) || header.has("crit")
+            || header.path("kid").asText().isEmpty()) throw invalidToken();
+        return header;
+    }
+
+    private static JsonNode matchingKey(JsonNode keys, String kid) {
         for (JsonNode candidate : keys) {
             if (kid.equals(candidate.path("kid").asText()) && "RSA".equals(candidate.path("kty").asText())) {
-                key = candidate;
-                break;
+                return candidate;
             }
         }
+        return null;
+    }
+
+    Profile verify(String token, JsonNode keys, String nonce) throws IOException, GeneralSecurityException {
+        JsonNode header = tokenHeader(token);
+        String[] parts = token.split("\\.", -1);
+        JsonNode key = matchingKey(keys, header.path("kid").asText());
         if (key == null) throw invalidToken();
         var modulus = new BigInteger(1, DECODER.decode(key.path("n").asText()));
         var exponent = new BigInteger(1, DECODER.decode(key.path("e").asText()));
@@ -109,6 +135,7 @@ class TelegramLogin {
         if (!signature.verify(DECODER.decode(parts[2]))) throw invalidToken();
 
         JsonNode claims = json.readTree(DECODER.decode(parts[1]));
+        if (claims == null || !claims.isObject()) throw invalidToken();
         long now = Instant.now().getEpochSecond();
         long issued = claims.path("iat").asLong(0);
         String subject = claims.path("sub").asText();
@@ -133,12 +160,20 @@ class TelegramLogin {
         return new Profile(subject, name, username, telegramId);
     }
 
-    private JsonNode fetchJson(HttpRequest request) throws IOException, InterruptedException {
-        var response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
-        if (response.statusCode() != 200) throw new IOException("Telegram rejected the request");
-        JsonNode document = json.readTree(response.body());
-        if (document == null || !document.isObject()) throw new IOException("Invalid Telegram response");
-        return document;
+    private JsonNode fetchJson(HttpRequest request, String stage) throws IOException, InterruptedException {
+        try {
+            var response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() != 200) {
+                log.warn("Telegram login {} rejected with HTTP {}", stage, response.statusCode());
+                throw new IOException("Telegram rejected the request");
+            }
+            JsonNode document = json.readTree(response.body());
+            if (document == null || !document.isObject()) throw new IOException("Invalid Telegram response");
+            return document;
+        } catch (IOException ex) {
+            log.warn("Telegram login {} failed ({})", stage, ex.getClass().getSimpleName());
+            throw ex;
+        }
     }
 
     private String randomToken() {

@@ -28,6 +28,8 @@ class Notifications {
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
     private long telegramOffset;
+    private boolean botIdentityChecked;
+    private boolean pollingStarted;
 
     Notifications(JdbcTemplate db,ObjectMapper json) { this.db=db; this.json=json; }
 
@@ -41,6 +43,7 @@ class Notifications {
     void replyToStart() {
         if(!botTokenConfigured()) return;
         try {
+            if(!botIdentityChecked) logBotIdentity();
             var request=telegramRequest("getUpdates").timeout(Duration.ofSeconds(5))
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of(
                     "offset",telegramOffset,"limit",20,"allowed_updates",List.of("message"))))).build();
@@ -58,6 +61,10 @@ class Notifications {
             if(updates==null || !updates.isArray()) {
                 log.warn("Telegram getUpdates returned an invalid result");
                 return;
+            }
+            if(!pollingStarted) {
+                log.info("Telegram getUpdates succeeded; listening for /start in private chats");
+                pollingStarted=true;
             }
             if(updates.isEmpty()) telegramOffset=0;
             for(JsonNode update:updates) {
@@ -96,7 +103,7 @@ class Notifications {
         int queued=db.update("""
             INSERT INTO notice(purchase_id,recipient)
             SELECT p.id,m.id FROM purchase p CROSS JOIN member m
-            WHERE p.status='NEW' AND m.role='ADMIN' AND NOT m.blocked AND m.channel='TELEGRAM' AND m.destination IS NOT NULL
+            WHERE p.status='CONFIRMED' AND p.history_removed_at IS NULL AND m.role='ADMIN' AND NOT m.blocked AND m.channel='TELEGRAM' AND m.destination IS NOT NULL
               AND NOT EXISTS(SELECT 1 FROM notice n LEFT JOIN member r ON r.id=n.recipient
                              WHERE n.purchase_id=p.id AND (n.delivered_at IS NOT NULL OR (r.role='ADMIN' AND NOT r.blocked AND r.channel='TELEGRAM' AND r.destination IS NOT NULL)))
             ON CONFLICT DO NOTHING
@@ -106,8 +113,8 @@ class Notifications {
             // Lease a row before network I/O. Expired leases are recoverable after process shutdown.
             var jobs=db.queryForList("""
                 UPDATE notice SET attempts=attempts+1,available_at=now()+interval '90 seconds'
-                WHERE id=(SELECT n.id FROM notice n JOIN member m ON m.id=n.recipient
-                    WHERE n.delivered_at IS NULL AND n.available_at<=now() AND m.role='ADMIN' AND NOT m.blocked AND m.channel='TELEGRAM' AND m.destination IS NOT NULL
+                WHERE id=(SELECT n.id FROM notice n JOIN member m ON m.id=n.recipient JOIN purchase p ON p.id=n.purchase_id
+                    WHERE p.history_removed_at IS NULL AND n.delivered_at IS NULL AND n.available_at<=now() AND m.role='ADMIN' AND NOT m.blocked AND m.channel='TELEGRAM' AND m.destination IS NOT NULL
                     ORDER BY n.available_at,n.id LIMIT 1 FOR UPDATE OF n SKIP LOCKED)
                 RETURNING id,recipient,purchase_id,attempts
                 """);
@@ -157,7 +164,7 @@ class Notifications {
         if(order.get("telegram_id")!=null) buyer+=" (ID: "+order.get("telegram_id")+")";
         String status=switch((String)order.get("status")) {
             case "NEW" -> "В ожидании";
-            case "CONFIRMED" -> "Подтверждён";
+            case "CONFIRMED" -> "В обработке";
             case "PAID" -> "Выдан и оплачен";
             case "DEBT" -> "Выдан в долг";
             case "CANCELLED" -> "Отменён";
@@ -192,6 +199,28 @@ class Notifications {
 
     private static String money(Object value) {
         return ((BigDecimal)value).toPlainString()+" BYN";
+    }
+
+    private void logBotIdentity() {
+        try {
+            var response=http.send(telegramRequest("getMe").timeout(Duration.ofSeconds(5)).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+            if(response.statusCode()!=200) {
+                log.warn("Telegram getMe rejected with HTTP {}",response.statusCode());
+                botIdentityChecked=response.statusCode()==401 || response.statusCode()==404;
+                return;
+            }
+            JsonNode body=json.readTree(response.body());
+            String username=body==null ? "" : body.path("result").path("username").asText();
+            if(username.matches("[A-Za-z0-9_]+")) {
+                log.info("Telegram bot configured as @{}",username);
+                botIdentityChecked=true;
+            }
+        } catch(IOException ex) {
+            log.warn("Telegram getMe failed ({})",ex.getClass().getSimpleName());
+        } catch(InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private int sendMessage(String destination,String text) throws IOException,InterruptedException {

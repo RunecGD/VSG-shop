@@ -3,6 +3,7 @@ package shop.vsg;
 import jakarta.servlet.http.*;
 
 import java.util.*;
+import java.math.BigDecimal;
 
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
@@ -28,8 +29,9 @@ class CatalogController {
     @GetMapping("/products")
     CatalogSlice<Map<String, Object>> products(HttpServletRequest req, @RequestParam(defaultValue = "0") int page,
                                         @RequestParam(defaultValue = "24") int size, @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "") String category,
-                                        @RequestParam(defaultValue = "") String brand, @RequestParam(defaultValue = "new") String sort) {
-        return catalog.list(new Window(page, size), staff(req), q, category, brand, sort);
+                                        @RequestParam(defaultValue = "") String brand, @RequestParam(required = false) BigDecimal strength,
+                                        @RequestParam(defaultValue = "new") String sort) {
+        return catalog.list(new Window(page, size), staff(req), q, category, brand, strength, sort);
     }
 
     @GetMapping("/products/{id}")
@@ -40,6 +42,11 @@ class CatalogController {
     @GetMapping("/categories")
     List<String> categories() {
         return catalog.categories();
+    }
+
+    @GetMapping("/strengths")
+    List<BigDecimal> strengths(@RequestParam String category) {
+        return catalog.strengths(category);
     }
 
     @GetMapping("/brands")

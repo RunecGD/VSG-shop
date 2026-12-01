@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#172740"><title>Каталог · VSG</title>
-  <link rel="stylesheet" href="/shop.css"><script src="/staff.js" defer></script><script src="/shop.js" defer></script>
+  <link rel="stylesheet" href="/shop.css?v=orders-month"><script src="/staff.js?v=orders-month" defer></script><script src="/shop.js?v=orders-month" defer></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -18,6 +18,7 @@
     <div id="filters" class="filters" aria-label="Категории"></div>
     <div class="toolbar">
       <label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="Найти товар, вкус или бренд" aria-label="Найти товар, вкус или бренд"></label>
+      <label id="strength-filter" class="selectbox" hidden><span>Крепость</span><select id="strength-select"><option value="">Любая крепость</option></select></label>
       <label id="brand-filter" class="selectbox" hidden><span>Бренд</span><select id="brand-select" aria-label="Бренд"><option value="">Все бренды</option></select></label>
       <label class="selectbox"><span>Сортировка</span><select id="sort" aria-label="Сортировка"><option value="new">Сначала новые</option><option value="price_asc">Сначала дешевле</option><option value="price_desc">Сначала дороже</option><option value="name">По названию</option></select></label>
     </div>
