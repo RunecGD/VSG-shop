@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#121513"><title>Каталог · VSG</title>
-  <link rel="stylesheet" href="/shop.css?v=dark-pickup"><script src="/staff.js?v=dark-pickup" defer></script><script src="/shop.js?v=dark-pickup" defer></script>
+  <link rel="stylesheet" href="/shop.css?v=profile"><script src="/staff.js?v=profile" defer></script><script src="/shop.js?v=profile" defer></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -18,10 +18,11 @@
       <p>Жидкости, под-системы и комплектующие.</p>
       <a class="primary" href="#catalog">К товарам <span aria-hidden="true">↓</span></a>
     </div>
-    <div id="showcase" class="showcase" aria-label="Товары в наличии" hidden>
-      <div id="showcase-slide" class="showcase-slide" aria-live="polite"></div>
+    <div id="showcase" class="showcase" role="region" aria-label="Подборка жидкостей" hidden>
+      <div id="showcase-slide" aria-live="off"></div>
       <div id="showcase-controls" class="showcase-controls" hidden>
         <span id="showcase-count"></span>
+        <button id="showcase-toggle" type="button" aria-controls="showcase-slide">Пауза</button>
         <button id="showcase-prev" type="button" aria-label="Предыдущий товар">←</button>
         <button id="showcase-next" type="button" aria-label="Следующий товар">→</button>
       </div>

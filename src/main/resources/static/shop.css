@@ -6,12 +6,13 @@
   --muted: #a0ada2;
   --accent: #b1ed8d;
   --line: #303a32;
+  --page-gutter: 96px;
   font: 16px/1.5 "Inter", system-ui, sans-serif;
   color: var(--ink);
   background: var(--bg);
 }
 *, *::before, *::after { box-sizing: border-box }
-body { margin: 0; min-height: 100vh; display: flex; flex-direction: column }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink) }
 [hidden] { display: none !important }
 button, input, textarea, select { font: inherit; color: inherit }
 button, a { touch-action: manipulation }
@@ -20,7 +21,7 @@ button:disabled { cursor: default; opacity: .5 }
 a { text-decoration: none; color: inherit }
 a:hover { color: var(--accent) }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
-.wrap { width: min(1540px, calc(100% - 96px)); margin-inline: auto }
+.wrap { width: min(1540px, calc(100% - var(--page-gutter))); margin-inline: auto }
 .bar, .actions, .line, .buyrow, .resulthead, .step, .pagination, .bag, .outline, .primary, .search, .backlink, .brand, nav, i, .order-summary { display: flex; align-items: center }
 .bar { gap: 40px; min-height: 92px }
 header { border-bottom: 1px solid var(--line); background: var(--bg) }
@@ -37,6 +38,8 @@ nav { gap: 32px; font-size: 15px }
 .bag b { color: var(--accent); font-size: 13px }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 .hero { display: grid; grid-template-columns: .85fr 1.15fr; align-items: center; gap: 50px; margin-block: 36px 48px; min-height: 300px }
+.hero:has(.showcase[hidden]) { grid-template-columns: 1fr; text-align: center }
+.hero:has(.showcase[hidden]) .hero-copy p { margin-inline: auto }
 .hero-copy h1 { font-size: clamp(42px, 5vw, 78px); line-height: 1.05; letter-spacing: -.06em; margin: 0 0 18px; font-weight: 650 }
 .hero-copy p { color: var(--muted); max-width: 290px; margin: 0 0 28px }
 .hero-copy .primary { display: inline-flex }
@@ -50,6 +53,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .showcase-controls { position: absolute; bottom: 14px; left: 30px; right: 24px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted) }
 .showcase-controls span { margin-right: auto }
 .showcase-controls button { width: 40px; height: 36px; border-radius: 5px; background: #ffffff0a; color: var(--ink) }
+.showcase-controls button:hover { background: #ffffff18 }
+.showcase-controls #showcase-toggle { width: auto; padding-inline: 12px }
 .filters { display: flex; gap: 28px; overflow-x: auto; border-bottom: 1px solid var(--line); margin-bottom: 20px }
 .filters button { padding: 12px 0 15px; white-space: nowrap; color: var(--muted); border-bottom: 2px solid transparent }
 .filters button[aria-pressed=true] { border-color: var(--accent); color: var(--ink) }
@@ -88,14 +93,22 @@ footer { margin-top: auto; padding-top: 60px; color: var(--muted) }
 footer .bar { border-top: 1px solid var(--line); min-height: 90px; font-size: 13px }
 footer .brand { font-size: 28px; color: var(--ink) }
 footer b { margin-left: auto; font-size: 13px; font-weight: 500 }
-#subpage { padding-block: 38px 70px; flex: 1; width: min(1540px, calc(100% - 96px)) }
+#subpage {
+  --page-width: 760px;
+  width: min(var(--page-width), calc(100% - var(--page-gutter)));
+  padding-block: 38px 70px;
+  flex: 1;
+}
+#subpage[data-page=account] { --page-width: 1000px }
+#subpage[data-page=product], #subpage[data-page=staff] { --page-width: 1200px }
+#subpage[data-page=login], #subpage[data-page=register], #subpage[data-page=checkout] { --page-width: 560px }
 .backlink { display: inline-flex; color: var(--muted); font-size: 14px }
 .backlink::before { content: "←"; margin-right: 10px }
 #page-title { font-size: clamp(32px, 4vw, 54px); line-height: 1.1; letter-spacing: -.045em; font-weight: 600; margin: 32px 0 44px }
-#page-body > .panelstack { max-width: 1000px }
-#page-body > form { max-width: 700px }
 #page-body > a.primary { display: inline-flex }
 .panelstack, form, form label, .product-info { display: grid; gap: 20px }
+summary { cursor: pointer; color: var(--ink) }
+#authform { margin-top: 20px }
 form label { gap: 8px; font-size: 14px }
 form input, form textarea { background: var(--panel); border: 1px solid var(--line); padding: 14px; border-radius: 6px; min-width: 0; width: 100% }
 form input:focus, form textarea:focus { border-color: var(--accent) }
@@ -121,14 +134,21 @@ form label small { color: var(--muted); font-weight: 400 }
 .orderrow[data-order-status=PAID], .orderrow[data-order-status=DONE] { background: #1c3023 }
 .orderrow[data-order-status=DEBT] { background: #1d2b3c }
 .orderrow[data-order-status=CANCELLED] { background: #362223 }
-.account-layout { display: grid; grid-template-columns: minmax(240px, .7fr) minmax(360px, 1.3fr); gap: 80px; padding-top: 24px; border-top: 1px solid var(--line) }
-.account-profile { display: flex; align-items: flex-start; gap: 18px; padding-top: 22px }
-.account-avatar { background: #2b3b2b; color: var(--accent); width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; flex: none }
-.account-profile h2 { font-size: 23px; margin: 3px 0 6px }
-.account-profile p { color: var(--muted); margin: 0; overflow-wrap: anywhere; font-size: 14px }
+.account-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(24px, 5vw, 64px); align-items: start }
+.account-profile { background: var(--panel); border-radius: 12px; padding: clamp(20px, 3vw, 32px) }
+.account-heading { display: flex; align-items: center; gap: 16px; margin-bottom: 20px }
+.account-avatar { background: #2b3b2b; color: var(--accent); width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; font-weight: 650; flex: none }
+.account-layout h2 { font-size: 23px }
+.profile-data { margin: 0 }
+.profile-data > div { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 12px; padding-block: 12px; border-top: 1px solid var(--line) }
+.profile-data > div:last-child { padding-bottom: 0 }
+.profile-data dt, .profile-data dd { overflow-wrap: anywhere }
+.profile-data dt { color: var(--muted); font-size: 14px }
+.profile-data dd { margin: 0; font-size: 15px; font-weight: 550 }
+.account-links h2 { margin-block: 12px 8px }
 .account-links { display: grid; align-content: start }
 .account-link { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 25px 0; border-bottom: 1px solid var(--line) }
-.account-link strong { font-size: 24px; font-weight: 500; display: block }
+.account-link strong { font-size: 19px; font-weight: 600; display: block }
 .account-link small { color: var(--muted); font-size: 14px; display: block; margin-top: 5px }
 .account-link > span { color: var(--accent); font-size: 28px }
 .account-links .textbtn { margin-top: 24px; color: var(--muted) }
@@ -136,15 +156,14 @@ form label small { color: var(--muted); font-weight: 400 }
 #notice:empty { display: none }
 @media (min-width: 1600px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)) } }
 @media (max-width: 1100px) {
-  .wrap, #subpage { width: calc(100% - 48px) }
+  :root { --page-gutter: 48px }
   .hero { gap: 28px; grid-template-columns: .8fr 1.2fr }
   .showcase-product { padding: 24px 24px 56px }
   .showcase-info h2 { font-size: 24px }
   .selectbox > span { display: none }
-  .account-layout { gap: 40px }
 }
 @media (max-width: 760px) {
-  .wrap, #subpage { width: calc(100% - 32px) }
+  :root { --page-gutter: 32px }
   .bar { min-height: 72px; gap: 18px }
   .brand { font-size: 30px }
   header nav { display: none }
@@ -170,8 +189,6 @@ form label small { color: var(--muted); font-weight: 400 }
   .specs { font-size: 12px }
   .cardbody { padding-top: 12px }
   .account-layout { grid-template-columns: 1fr; gap: 25px }
-  .account-profile { padding-top: 0 }
-  .account-link strong { font-size: 21px }
   #page-title { font-size: 34px; margin-block: 25px 32px }
   #subpage { padding-block: 26px 40px }
   .product-layout { grid-template-columns: 1fr; gap: 25px }

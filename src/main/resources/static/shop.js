@@ -77,24 +77,58 @@
     return '<div class="visual" aria-hidden="true" style="--metal:'+color+'"><div class="device '+type+'"><div class="tip"></div><div class="shell"><div class="display"></div><b>VSG</b></div></div>'+remotePhoto+'</div>';
   }
   async function showcase(){
-    const data=await api('products?size=12');
-    const withPhoto=p=>Number(Boolean(p.hasPhoto || (typeof p.imageUrl==='string' && p.imageUrl.startsWith('https://'))));
-    const slides=data.items.sort((a,b)=>withPhoto(b)-withPhoto(a)).slice(0,5);
+    const data=await api('products?'+new URLSearchParams({category:defaultCategory,size:24}));
+    const available=data.items.filter(p=>p.category===defaultCategory && p.inStock);
+    const hasPhoto=p=>p.hasPhoto || p.imageUrl?.startsWith('https://');
+    const photographed=available.filter(hasPhoto);
+    const slides=(photographed.length>=2?photographed:[...photographed,...available.filter(p=>!hasPhoto(p))]).slice(0,5);
     if(!slides.length)return;
+    const carousel=$('#showcase');
+    const slide=$('#showcase-slide');
+    const toggle=$('#showcase-toggle');
+    const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const canHover=window.matchMedia('(hover: hover)');
+    let playing=!reducedMotion.matches;
     let current=0;
+    let timer;
     function render(){
       const p=slides[current];
-      $('#showcase-slide').innerHTML='<a class="showcase-product" href="/?page=product&amp;id='+Number(p.id)+'">'+
+      slide.innerHTML='<a class="showcase-product" href="/?page=product&amp;id='+Number(p.id)+'">'+
         '<div class="showcase-info"><span class="productbrand">'+esc(p.brand||p.category)+'</span><h2>'+esc(p.name)+'</h2>'+
         '<strong>'+money(p.price)+'</strong><span class="showcase-link">Смотреть товар <span aria-hidden="true">↗</span></span></div>'+art(p)+'</a>';
       $('#showcase-count').textContent=(current+1)+' / '+slides.length;
     }
     function step(delta){current=(current+slides.length+delta)%slides.length;render();}
-    $('#showcase-prev').onclick=()=>step(-1);
-    $('#showcase-next').onclick=()=>step(1);
+    function schedule(){
+      clearTimeout(timer);
+      if(slides.length<2 || !playing || document.hidden ||
+        carousel.matches(':focus-within') || (canHover.matches && carousel.matches(':hover'))) return;
+      timer=setTimeout(()=>{step(1);schedule();},5000);
+    }
+    function setPlaying(value){
+      playing=value;
+      toggle.textContent=playing?'Пауза':'Автопоказ';
+      toggle.setAttribute('aria-label',playing?'Приостановить автопоказ':'Возобновить автопоказ');
+      slide.setAttribute('aria-live',playing?'off':'polite');
+      schedule();
+    }
+    function manualStep(delta){
+      setPlaying(false);
+      step(delta);
+    }
+    $('#showcase-prev').onclick=()=>manualStep(-1);
+    $('#showcase-next').onclick=()=>manualStep(1);
+    toggle.onclick=()=>setPlaying(!playing);
+    carousel.addEventListener('mouseenter',schedule);
+    carousel.addEventListener('mouseleave',schedule);
+    carousel.addEventListener('focusin',schedule);
+    carousel.addEventListener('focusout',()=>setTimeout(schedule,0));
+    document.addEventListener('visibilitychange',schedule);
+    reducedMotion.addEventListener?.('change',event=>{if(event.matches)setPlaying(false);});
     $('#showcase-controls').hidden=slides.length<2;
-    $('#showcase').hidden=false;
+    carousel.hidden=false;
     render();
+    setPlaying(playing);
   }
   function stock(p){
     if(user?.role!=='ADMIN'||!Number.isFinite(p.stock)) return '';
@@ -193,14 +227,39 @@
   }
   function account(){
     if(!user) return go('login',{next:'account'});
-    const contact=user.telegramUsername?'@'+user.telegramUsername:user.email;
-    show('Личный кабинет','<div class="account-layout"><section class="account-profile">'+
-      '<span class="account-avatar" aria-hidden="true">'+esc([...user.name][0]?.toUpperCase())+'</span>'+
-      '<div><h2>'+esc(user.name)+'</h2>'+(contact?'<p>'+esc(contact)+'</p>':'')+'</div></section>'+
-      '<div class="account-links"><a class="account-link" href="/?page=orders"><div><strong>История заказов</strong><small>Покупки и статусы заказов</small></div><span aria-hidden="true">↗</span></a>'+
-      (user.role==='ADMIN'?'<a class="account-link" href="/?page=staff"><div><strong>Управление магазином</strong><small>Заказы, каталог и пользователи</small></div><span aria-hidden="true">↗</span></a>':'')+
-      '<button class="textbtn" id="signout">Выйти из аккаунта</button>'+errorBox+'</div></div>');
-    $('#signout').onclick=async()=>{try{await api('logout','POST');updateUser(null);location.replace('/');}catch(e){err(e.message);}};
+    const isAdmin=user.role==='ADMIN';
+    const initials=user.name.trim().split(/\s+/).slice(0,2).map(part=>[...part][0]).join('').toUpperCase();
+    const profileRows=[
+      ['Имя',user.name],
+      ['Роль',isAdmin?'Администратор':'Покупатель'],
+      ['Telegram',user.telegramUsername?'@'+user.telegramUsername:'Имя пользователя не указано'],
+      ...(user.email?[['Электронная почта',user.email]]:[])
+    ];
+    const rows=profileRows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('');
+    show('Личный кабинет',`
+      <div class="account-layout">
+        <section class="account-profile" aria-labelledby="profile-title">
+          <div class="account-heading">
+            <span class="account-avatar" aria-hidden="true">${esc(initials)}</span>
+            <h2 id="profile-title">Личные данные</h2>
+          </div>
+          <dl class="profile-data">${rows}</dl>
+        </section>
+        <section class="account-links" aria-labelledby="account-actions-title">
+          <h2 id="account-actions-title">Действия</h2>
+          <a class="account-link" href="/?page=orders"><div><strong>Мои заказы</strong><small>История покупок и статусы</small></div><span aria-hidden="true">→</span></a>
+          ${isAdmin?'<a class="account-link" href="/?page=staff"><div><strong>Управление магазином</strong><small>Заказы, каталог и пользователи</small></div><span aria-hidden="true">→</span></a>':''}
+          <button type="button" class="textbtn" id="signout">Выйти из аккаунта</button>
+          ${errorBox}
+        </section>
+      </div>`);
+    $('#signout').onclick=async event=>{
+      const button=event.currentTarget;
+      button.disabled=true;
+      err('');
+      try{await api('logout','POST');updateUser(null);location.replace('/');}
+      catch(e){err(e.message);button.disabled=false;}
+    };
   }
   async function historyView(){
     if(!user)return go('login',{next:'orders'});
@@ -273,6 +332,7 @@
   async function start() {
     $('#storefront').hidden=Boolean(page);
     $('#subpage').hidden=!page;
+    if(page) $('#subpage').dataset.page=page;
     if(page) show('Загрузка…','');
     try {
       updateUser(await api('me'));
