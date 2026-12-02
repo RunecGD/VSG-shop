@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#172740"><title>Каталог · VSG</title>
-  <link rel="stylesheet" href="/shop.css?v=orders-month"><script src="/staff.js?v=orders-month" defer></script><script src="/shop.js?v=orders-month" defer></script>
+  <meta name="theme-color" content="#121513"><title>Каталог · VSG</title>
+  <link rel="stylesheet" href="/shop.css?v=dark-pickup"><script src="/staff.js?v=dark-pickup" defer></script><script src="/shop.js?v=dark-pickup" defer></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -12,8 +12,21 @@
   <div class="actions"><button id="profile" class="outline"><i data-icon="user"></i><span>Войти</span></button><a href="/?page=cart" class="bag"><i data-icon="bag"></i><span>Корзина</span><b id="bagcount">0</b></a></div>
 </div></header>
 <main id="storefront" class="wrap">
-  <section class="hero"><div class="hero-copy"><span class="eyebrow">VSG STORE</span><h1>Каталог<span>.</span></h1><p>Под-системы, жидкости и комплектующие</p></div>
-  <div class="hero-art" aria-hidden="true"><div class="rings"></div><div class="device d1"><div class="tip"></div><div class="shell"><div class="display"></div><b>VSG</b></div></div><div class="device d2"><div class="tip"></div><div class="shell"><div class="display"></div><b>VSG</b></div></div></div></section>
+  <section class="hero">
+    <div class="hero-copy">
+      <h1>Каталог VSG</h1>
+      <p>Жидкости, под-системы и комплектующие.</p>
+      <a class="primary" href="#catalog">К товарам <span aria-hidden="true">↓</span></a>
+    </div>
+    <div id="showcase" class="showcase" aria-label="Товары в наличии" hidden>
+      <div id="showcase-slide" class="showcase-slide" aria-live="polite"></div>
+      <div id="showcase-controls" class="showcase-controls" hidden>
+        <span id="showcase-count"></span>
+        <button id="showcase-prev" type="button" aria-label="Предыдущий товар">←</button>
+        <button id="showcase-next" type="button" aria-label="Следующий товар">→</button>
+      </div>
+    </div>
+  </section>
   <section id="catalog" aria-label="Каталог товаров">
     <div id="filters" class="filters" aria-label="Категории"></div>
     <div class="toolbar">

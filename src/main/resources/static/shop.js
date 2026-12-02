@@ -76,6 +76,26 @@
     const color=/^#[\da-f]{6}$/i.test(p.color)?p.color:'#83928a';
     return '<div class="visual" aria-hidden="true" style="--metal:'+color+'"><div class="device '+type+'"><div class="tip"></div><div class="shell"><div class="display"></div><b>VSG</b></div></div>'+remotePhoto+'</div>';
   }
+  async function showcase(){
+    const data=await api('products?size=12');
+    const withPhoto=p=>Number(Boolean(p.hasPhoto || (typeof p.imageUrl==='string' && p.imageUrl.startsWith('https://'))));
+    const slides=data.items.sort((a,b)=>withPhoto(b)-withPhoto(a)).slice(0,5);
+    if(!slides.length)return;
+    let current=0;
+    function render(){
+      const p=slides[current];
+      $('#showcase-slide').innerHTML='<a class="showcase-product" href="/?page=product&amp;id='+Number(p.id)+'">'+
+        '<div class="showcase-info"><span class="productbrand">'+esc(p.brand||p.category)+'</span><h2>'+esc(p.name)+'</h2>'+
+        '<strong>'+money(p.price)+'</strong><span class="showcase-link">Смотреть товар <span aria-hidden="true">↗</span></span></div>'+art(p)+'</a>';
+      $('#showcase-count').textContent=(current+1)+' / '+slides.length;
+    }
+    function step(delta){current=(current+slides.length+delta)%slides.length;render();}
+    $('#showcase-prev').onclick=()=>step(-1);
+    $('#showcase-next').onclick=()=>step(1);
+    $('#showcase-controls').hidden=slides.length<2;
+    $('#showcase').hidden=false;
+    render();
+  }
   function stock(p){
     if(user?.role!=='ADMIN'||!Number.isFinite(p.stock)) return '';
     return '<span class="staff-stock">Остаток '+esc(p.stock)+' шт.</span>';
@@ -173,8 +193,13 @@
   }
   function account(){
     if(!user) return go('login',{next:'account'});
-    show('Личный кабинет','<div class="panelstack"><div><b>'+esc(user.name)+'</b><p class="small">'+esc(user.telegramUsername?'@'+user.telegramUsername:user.email)+'</p></div><button class="primary" id="myorders">История заказов</button>'+(user.role==='ADMIN'?'<button class="outline" id="staffopen">Управление магазином</button>':'')+'<button class="outline" id="signout">Выйти</button>'+errorBox+'</div>');
-    $('#myorders').onclick=()=>go('orders');if($('#staffopen'))$('#staffopen').onclick=()=>go('staff');
+    const contact=user.telegramUsername?'@'+user.telegramUsername:user.email;
+    show('Личный кабинет','<div class="account-layout"><section class="account-profile">'+
+      '<span class="account-avatar" aria-hidden="true">'+esc([...user.name][0]?.toUpperCase())+'</span>'+
+      '<div><h2>'+esc(user.name)+'</h2>'+(contact?'<p>'+esc(contact)+'</p>':'')+'</div></section>'+
+      '<div class="account-links"><a class="account-link" href="/?page=orders"><div><strong>История заказов</strong><small>Покупки и статусы заказов</small></div><span aria-hidden="true">↗</span></a>'+
+      (user.role==='ADMIN'?'<a class="account-link" href="/?page=staff"><div><strong>Управление магазином</strong><small>Заказы, каталог и пользователи</small></div><span aria-hidden="true">↗</span></a>':'')+
+      '<button class="textbtn" id="signout">Выйти из аккаунта</button>'+errorBox+'</div></div>');
     $('#signout').onclick=async()=>{try{await api('logout','POST');updateUser(null);location.replace('/');}catch(e){err(e.message);}};
   }
   async function historyView(){
@@ -185,12 +210,13 @@
     const orderRows = data.items.map(o=>'<a class="orderrow line" data-order-status="'+esc(o.status)+'" href="/?page=order&amp;id='+Number(o.id)+'"><div><b>Заказ №'+esc(o.id)+'</b><small>'+esc(new Date(o.createdAt).toLocaleDateString('ru-BY'))+'</small></div><div class="order-summary"><span class="order-status">'+esc(statuses[o.status]||o.status)+'</span><b>'+money(o.total)+'</b></div></a>').join('');
     show('Мои заказы',data.total?'<div class="panelstack">'+orderRows+'</div><div class="pagination">'+pageControls(slice,data.total,12)+'</div>':'<p>У вас пока нет заказов.</p><a class="primary" href="/">Перейти в каталог</a>');
   }
+  const pickupDate = new Intl.DateTimeFormat('ru-BY',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Minsk'});
   async function orderView(){
     if(!user)return go('login',{next:'orders'});
     const id=Number(params.get('id'));if(!Number.isSafeInteger(id)||id<1)return show('Заказ не найден','');
     const o=await api('orders/'+id);
     const lines=o.items.map(i=>'<div class="orderline line"><span>'+esc(i.name)+' × '+esc(i.quantity)+'</span><b>'+money(i.price*i.quantity)+'</b></div>').join('');
-    show('Заказ №'+o.id,'<div class="panelstack"><div class="line"><span class="order-status">'+esc(statuses[o.status]||o.status)+'</span><span class="small">'+esc(new Date(o.createdAt).toLocaleString('ru-BY'))+'</span></div>'+lines+'<div class="line"><b>Итого</b><b class="price">'+money(o.total)+'</b></div>'+(o.status==='DEBT'?'<div class="debt">К погашению: '+money(o.total)+'</div>':'')+'<a class="textbtn" href="/?page=orders">Все заказы</a></div>');
+    show('Заказ №'+o.id,'<div class="panelstack"><div class="line"><span class="order-status">'+esc(statuses[o.status]||o.status)+'</span><span class="small">'+esc(new Date(o.createdAt).toLocaleString('ru-BY'))+'</span></div>'+(o.pickupAt?'<div class="line"><span>Самовывоз (Минск)</span><b>'+esc(pickupDate.format(new Date(o.pickupAt)))+'</b></div>':'')+lines+'<div class="line"><b>Итого</b><b class="price">'+money(o.total)+'</b></div>'+(o.status==='DEBT'?'<div class="debt">К погашению: '+money(o.total)+'</div>':'')+'<a class="textbtn" href="/?page=orders">Все заказы</a></div>');
   }
   function basket(){
     const entries=Object.entries(cart);
@@ -206,13 +232,13 @@
     if(!user)return go('login',{next:'checkout'});
     const key='vsg-checkout-'+user.id;
     const draft=read(key,{});
-    show('Оформление заказа','<form id="checkout"><label>Комментарий к заказу<textarea name="comment" maxlength="1000" rows="2">'+esc(draft.comment||'')+'</textarea></label><label class="check"><input type="checkbox" required>Мне исполнилось 18 лет</label>'+errorBox+'<button class="primary">Оформить заказ · '+money(Object.entries(cart).reduce((s,[id,q])=>s+(productById(id)?.price||0)*q,0))+'</button></form>');
+    show('Оформление заказа','<form id="checkout"><label>Желаемая дата и время самовывоза <small>По Минску</small><input type="datetime-local" name="pickupAt" required value="'+esc(draft.pickupAt||'')+'"></label><label>Комментарий к заказу<textarea name="comment" maxlength="1000" rows="2">'+esc(draft.comment||'')+'</textarea></label><label class="check"><input type="checkbox" required>Мне исполнилось 18 лет</label>'+errorBox+'<button class="primary">Оформить заказ · '+money(Object.entries(cart).reduce((s,[id,q])=>s+(productById(id)?.price||0)*q,0))+'</button></form>');
     $('#checkout').onsubmit=async e=>{
       e.preventDefault();if(checkoutBusy)return;
       const form=e.currentTarget, btn=form.querySelector('button'), fields=Object.fromEntries(new FormData(form));
       const items=Object.entries(cart).map(([id,quantity])=>({productId:Number(id),quantity}));
-      const signature=JSON.stringify([items,fields.comment]);
-      const stored=read(key,{}),requestId=(stored.signature===signature || (stored.phone && stored.signature===JSON.stringify([items,stored.phone,fields.comment])))?stored.requestId:crypto.randomUUID();
+      const signature=JSON.stringify([items,fields.comment,fields.pickupAt]);
+      const stored=read(key,{}),requestId=stored.signature===signature?stored.requestId:crypto.randomUUID();
       write(key,{...fields,signature,requestId});checkoutBusy=true;btn.disabled=true;
       try{const order=await api('orders','POST',{items,...fields,requestId});
         cart={};write('vsg-cart',cart);write(key,{});count();
@@ -250,7 +276,7 @@
     if(page) show('Загрузка…','');
     try {
       updateUser(await api('me'));
-      if(!page) return await Promise.all([categories(),brands(),strengths(),loadProducts()]);
+      if(!page) return await Promise.all([categories(),brands(),strengths(),loadProducts(),showcase().catch(()=>{})]);
       if(['cart','checkout'].includes(page)) await loadBasket();
       switch(page) {
         case 'product': return await details(params.get('id'));

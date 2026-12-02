@@ -5,6 +5,7 @@
     CONFIRMED:[["PAID","Выдать с оплатой"],["DEBT","Выдать в долг"],["CANCELLED","Отменить"]],
     DEBT:[["PAID","Отметить оплату долга"]]
   };
+  const pickupDate = new Intl.DateTimeFormat("ru-BY",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/Minsk"});
   const money = n => new Intl.NumberFormat("ru-BY", {style:"currency",currency:"BYN",maximumFractionDigits:2}).format(n);
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
@@ -68,25 +69,25 @@
     h1,h2,h3,p{margin:0}h1{font-size:clamp(22px,4vw,32px)}h2{font-size:22px}h3{font-size:17px}
     nav,.row,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row{justify-content:space-between}
     nav{padding-bottom:0}button,input,select,textarea{font:inherit}
-    button{cursor:pointer;color:inherit;background:#272b2b;border:1px solid #555b58;border-radius:8px;padding:8px 12px}
-    button:hover{border-color:#ff7659}button:disabled{opacity:.55;cursor:wait}
-    button.primary,button[aria-pressed=true]{background:#ff7758;color:#171716;border-color:transparent;font-weight:650}
-    button.danger{color:#ffa38f}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #ff997f;outline-offset:2px}
-    .list{display:grid;gap:10px;margin-top:16px}.card,details{padding:15px;background:#202424;border:1px solid #393d3b;border-radius:10px;overflow-wrap:anywhere}
+    button{cursor:pointer;color:inherit;background:#242c26;border:1px solid #555b58;border-radius:8px;padding:8px 12px}
+    button:hover{border-color:#a9ee83}button:disabled{opacity:.55;cursor:wait}
+    button.primary,button[aria-pressed=true]{background:#a9ee83;color:#172313;border-color:transparent;font-weight:650}
+    button.danger{color:#ffa38f}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #a9ee83;outline-offset:2px}
+    .list{display:grid;gap:10px;margin-top:16px}.card,details{padding:15px;background:#1c221e;border:1px solid #303a32;border-radius:10px;overflow-wrap:anywhere}
     .card[data-status="CONFIRMED"],.card[data-status="NEW"]{background:#37301c;border-color:#776234}
     .card[data-status="PAID"],.card[data-status="DONE"]{background:#1d3828;border-color:#3e7451}
     .card[data-status="DEBT"]{background:#1d3046;border-color:#3f618c}
     .card[data-status="CANCELLED"]{background:#412629;border-color:#85494e}
     .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0 18px}
-    .metrics div{display:grid;gap:4px;padding:10px;border:1px solid #393d3b;border-radius:8px}
+    .metrics div{display:grid;gap:4px;padding:10px;border:1px solid #303a32;border-radius:8px}
     .cleanup-list{display:grid;gap:8px;max-height:55vh;overflow:auto;margin:12px 0}
     .cleanup-list label{display:flex;align-items:center;gap:8px}
     .cleanup-list input{width:auto}
     .card>*+*,details[open]>form{margin-top:10px}summary{cursor:pointer;font-weight:600}summary span{font-weight:400;color:#babfb9}
     form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;align-items:end}
     form p,form .actions{grid-column:1/-1}label{display:grid;gap:5px;font-size:14px;color:#d3d6d0}
-    input,select,textarea{border:1px solid #555d58;border-radius:6px;background:#151918;color:inherit;padding:9px;width:100%}
-    select{background:#151918}textarea{min-height:45px}small,.muted{color:#c0c5be}ul{padding-left:22px}
+    input,select,textarea{border:1px solid #555d58;border-radius:6px;background:#181e1a;color:inherit;padding:9px;width:100%}
+    select{background:#181e1a}textarea{min-height:45px}small,.muted{color:#c0c5be}ul{padding-left:22px}
     [hidden]{display:none!important}details>button{margin-top:12px}
     .notice{margin:12px clamp(16px,4vw,34px) 0;color:#ffc6b9}.notice:empty{display:none}
     :host{display:block;min-width:0}header,nav,main{padding-inline:clamp(6px,2vw,24px)}
@@ -226,6 +227,7 @@
           top.append(el("h3","Заказ №" + o.id),el("strong",labels[o.status] || o.status,"badge"));
           const date = new Date(o.createdAt).toLocaleString("ru-RU");
           card.append(top,el("small",date),el("p",o.name));
+          if (o.pickupAt) card.append(el("p","Самовывоз · "+pickupDate.format(new Date(o.pickupAt))+" (Минск)"));
           if (o.comment) card.append(el("p",o.comment,"muted"));
           const items = el("ul");
           o.items.forEach(i=>items.append(el("li",i.name+" × "+i.quantity+" · "+money(i.price*i.quantity))));

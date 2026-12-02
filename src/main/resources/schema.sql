@@ -73,3 +73,5 @@ ALTER TABLE member ADD COLUMN IF NOT EXISTS telegram_id bigint;
 ALTER TABLE purchase ALTER COLUMN status SET DEFAULT 'CONFIRMED';
 ALTER TABLE purchase ADD COLUMN IF NOT EXISTS history_removed_at timestamptz;
 UPDATE purchase SET status='CONFIRMED' WHERE status='NEW';
+
+ALTER TABLE purchase ADD COLUMN IF NOT EXISTS pickup_at timestamptz;

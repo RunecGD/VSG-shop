@@ -1,13 +1,14 @@
 package shop.vsg;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
 final class Models {
     record Login(String email,String password) {}
     record Item(Long productId,Integer quantity) {}
-    record Checkout(List<Item> items,String comment,UUID requestId) {}
+    record Checkout(List<Item> items,String comment,LocalDateTime pickupAt,UUID requestId) {}
     record Status(String status) {}
     record Staff(String role,String destination,Boolean blocked) {}
     record Product(String name,String category,String description,BigDecimal price,Integer stock,String color,String photo,

@@ -1,6 +1,8 @@
 package shop.vsg;
 
 import java.util.*;
+import java.time.Instant;
+import java.time.ZoneId;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -11,6 +13,7 @@ import static shop.vsg.Rules.*;
 
 @Service
 class OrderService {
+    static final ZoneId SHOP_ZONE = ZoneId.of("Europe/Minsk");
     private final OrderRepository orders;
 
     OrderService(OrderRepository orders) {
@@ -48,8 +51,11 @@ class OrderService {
             check(i != null && i.productId() != null && i.quantity() != null && i.quantity() > 0 && i.quantity() <= 99, "Количество должно быть от 1 до 99.");
             check(items.put(i.productId(), i.quantity()) == null, "Повтор позиции в корзине.");
         }
-        Long id = orders.insert(member, c.requestId(), comment);
+        var pickupAt = c.pickupAt() == null ? null : c.pickupAt().atZone(SHOP_ZONE).toOffsetDateTime();
+        Long id = orders.insert(member, c.requestId(), comment, pickupAt);
         if (id == null) return orders.existingOrder(member.id(), c.requestId());
+        check(pickupAt != null && pickupAt.toInstant().isAfter(Instant.now()),
+            "Укажите будущие дату и время самовывоза по Минску.");
         for (var line : items.entrySet())
             if (!orders.reserve(id, line.getKey(), line.getValue()))
                 throw fail(HttpStatus.CONFLICT, "Остаток изменился. Обновите корзину.");

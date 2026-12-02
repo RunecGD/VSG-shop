@@ -9,7 +9,6 @@ import java.net.URI;
 import java.net.http.*;
 import java.sql.Timestamp;
 import java.time.Duration;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.slf4j.*;
@@ -22,7 +21,7 @@ class Notifications {
     private static final Logger log=LoggerFactory.getLogger(Notifications.class);
     private static final int TELEGRAM_TEXT_LIMIT = 4096;
     private static final DateTimeFormatter ORDER_TIME = DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm:ss")
-        .withZone(ZoneId.of("Europe/Minsk"));
+        .withZone(OrderService.SHOP_ZONE);
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -152,7 +151,7 @@ class Notifications {
 
     String orderMessage(long orderId) {
         var order=db.queryForMap("""
-            SELECT p.name,p.comment,p.total,p.created_at,p.status,m.telegram_id,m.telegram_username
+            SELECT p.name,p.comment,p.total,p.created_at,p.pickup_at,p.status,m.telegram_id,m.telegram_username
             FROM purchase p JOIN member m ON m.id=p.buyer WHERE p.id=?
             """,orderId);
         var items=db.queryForList("""
@@ -182,8 +181,11 @@ class Notifications {
 
             🛒 Товары:
             """.formatted(orderId,buyer,order.get("name"),order.get("comment"),status);
+        var pickup = (Timestamp)order.get("pickup_at");
+        String pickupText = pickup == null ? "Не указано" : ORDER_TIME.format(pickup.toInstant());
         String footer="\n💰 ИТОГО: "+money(order.get("total"))+
-            "\n\n🕐 Время заказа: "+ORDER_TIME.format(((Timestamp)order.get("created_at")).toInstant());
+            "\n\n🕐 Время заказа: "+ORDER_TIME.format(((Timestamp)order.get("created_at")).toInstant())+
+            "\n📍 Желаемое время самовывоза: "+pickupText+" (Минск)";
         String omitted="… Остальные позиции в кабинете администратора.\n";
         var message=new StringBuilder(header);
         for(var item:items) {
